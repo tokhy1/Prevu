@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Prevu
+Comment=A small, fast, read-only Markdown previewer
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/prevu %u
+Terminal=false
+Type=Application
+Icon=prevu
+Categories=Utility;
+StartupWMClass=prevu
+
+ 

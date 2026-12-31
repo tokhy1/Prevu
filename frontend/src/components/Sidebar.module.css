@@ -1,0 +1,30 @@
+.sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 20px;
+  width: var(--app-sidebar-width);
+  padding: 14px;
+  overflow-y: auto;
+  background: var(--app-surface);
+  border-right: 1px solid var(--app-border);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.heading {
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.empty {
+  color: var(--app-muted);
+  font-size: 13px;
+}

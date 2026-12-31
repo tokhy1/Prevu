@@ -1,0 +1,17 @@
+{
+	"fixed": {
+		"file_version": "0.1.0",
+		"product_version": "0.1.0"
+	},
+	"info": {
+		"0409": {
+			"FileVersion": "0.1.0",
+			"ProductVersion": "0.1.0",
+			"CompanyName": "Prevu Contributors",
+			"FileDescription": "A small, fast, read-only Markdown previewer",
+			"LegalCopyright": "Copyright (c) 2026 Prevu Contributors",
+			"ProductName": "Prevu",
+			"Comments": "A small, fast, read-only Markdown previewer"
+		}
+	}
+}

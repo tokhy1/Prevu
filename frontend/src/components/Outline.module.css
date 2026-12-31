@@ -1,0 +1,22 @@
+.outline {
+  flex: none;
+  width: var(--app-outline-width);
+  padding: 14px;
+  overflow-y: auto;
+  background: var(--app-surface);
+  border-left: 1px solid var(--app-border);
+}
+
+.heading {
+  margin-bottom: 6px;
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.empty {
+  color: var(--app-muted);
+  font-size: 13px;
+}

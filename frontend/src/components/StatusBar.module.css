@@ -1,0 +1,16 @@
+.statusBar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: var(--app-statusbar-height);
+  padding: 0 14px;
+  background: var(--app-surface);
+  border-top: 1px solid var(--app-border);
+  color: var(--app-muted);
+  font-size: 12px;
+}
+
+.readOnly {
+  margin-left: auto;
+}
