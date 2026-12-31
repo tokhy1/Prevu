@@ -1,4 +1,6 @@
+import { AppStateProvider } from "./state/AppState";
 import Toolbar from "./components/Toolbar";
+import ErrorBanner from "./components/ErrorBanner";
 import Sidebar from "./components/Sidebar";
 import Viewer from "./components/Viewer";
 import Outline from "./components/Outline";
@@ -7,15 +9,18 @@ import styles from "./App.module.css";
 
 function App() {
   return (
-    <div className={styles.app}>
-      <Toolbar />
-      <div className={styles.workspace}>
-        <Sidebar />
-        <Viewer />
-        <Outline />
+    <AppStateProvider>
+      <div className={styles.app} data-file-drop-target>
+        <Toolbar />
+        <ErrorBanner />
+        <div className={styles.workspace}>
+          <Sidebar />
+          <Viewer />
+          <Outline />
+        </div>
+        <StatusBar />
       </div>
-      <StatusBar />
-    </div>
+    </AppStateProvider>
   );
 }
 

@@ -10,54 +10,126 @@ Prevu is a desktop app with two halves:
 ```
 React (WebView)                       Go (Wails services)
   components, hooks, state   ──bindings──▶  DocumentService ──▶ access check ──▶ your files
-  markdown pipeline                         Watcher (fsnotify)
-                                            SettingsService ──▶ settings.json
+  markdown pipeline                         Watcher (fsnotify)        [Phase 5]
+                                            SettingsService ──▶ settings.json  [Phase 4]
   file-changed / file-opened  ◀─events────  Watcher / app
 ```
 
-## Current state (Phase 1)
+## Current state (Phase 2)
 
-- `main.go` creates the Wails application with the embedded `frontend/dist` assets and
-  opens one window titled "Prevu" with the native title bar. No services are registered yet.
-- `frontend/` renders the empty app shell: `Toolbar`, `Sidebar`, `Viewer`, `Outline` and
-  `StatusBar`. Every colour comes from `frontend/src/themes/themes.css`.
+- `main.go` creates the Wails application with the embedded `frontend/dist` assets, opens one
+  window titled "Prevu" with `EnableFileDrop`, and registers `internal/documents.Service`
+  with `documents.MarshalError`. It also wires the native dialogs (`wailsPicker`), the
+  `file-opened` event and the `WindowFilesDropped` listener.
+- `internal/documents/` is the whole backend for this phase:
+  - `access.go` — canonical paths (`filepath.Abs` + `filepath.EvalSymlinks`), the folder
+    allow-list and containment checks with `filepath.Rel`.
+  - `service.go` — the five bound methods and the lazy `ListDir`.
+  - `store.go` — `Prevu/documents.json` in the OS user config folder (atomic temp + rename,
+    private permissions; missing or corrupt files are treated as empty state).
+  - `errors.go` — typed errors with stable codes and JSON marshaling for Wails.
+  - `drop.go` — `AcceptDrop`, called only from `main.go`, never bound to the WebView.
+- `frontend/src/services/backend.js` is the only file that imports `@wailsio/runtime` or
+  `frontend/bindings/`. It normalizes Wails errors (`error.cause` is the JSON from
+  `MarshalError`) into `BackendError { code, message }`.
+- `frontend/src/state/` holds the React context + `useReducer` store and its async actions.
+- `frontend/src/components/` renders the toolbar with **Open file** / **Open folder**, an
+  error banner, a lazy folder tree, recent files, the plain-text viewer and the status bar.
+  Every colour comes from `frontend/src/themes/themes.css`.
 - `build/config.yml` holds the product metadata (`com.prevu.desktop`, version `0.1.0`).
   `wails3 task common:update:build-assets` regenerates the packaging files under `build/`.
-- `Taskfile.yml` and `build/*/Taskfile.yml` use pnpm and build only the three desktop targets.
+
+### Bound methods (`documents.Service`)
+
+Only these five exported methods are bound; everything else in the package is unexported or
+takes the service as an argument (like `AcceptDrop`).
+
+| Method | Behaviour |
+|---|---|
+| `PickFile()` | Native dialog for one `.md` / `.markdown` file, allows its containing folder, returns its canonical path (empty string when cancelled). |
+| `PickFolder()` | Native dialog for a folder, allows it and returns its canonical path (empty string when cancelled). |
+| `ReadDocument(path)` | Access check, Markdown check, 5 MiB limit, UTF-8 check, strips a UTF-8 BOM, returns the document, records it in recents. |
+| `ListDir(path)` | Access check, one level only, folders first then files (case-insensitive by name); skips hidden entries, non-Markdown files and symlinks escaping the allow-list. |
+| `RecentFiles()` | Most recent first (max 10), drops files that no longer exist or are no longer allowed and saves the pruned list. |
+
+`ListDir` entries carry `{ name, path, isDir }`. For symlinks that stay inside an allowed
+folder, `path` is the resolved target. `ReadDocument` returns
+`{ path, name, folder, folderName, content, modified, size }`.
+
+### Errors
+
+Stable codes: `NOT_FOUND`, `DENIED`, `NOT_UTF8`, `TOO_LARGE`, `IO`. `MarshalError` encodes
+them as `{ "code": ..., "message": ... }`, which Wails delivers to the frontend as
+`error.cause`. Messages are safe to show to the user.
+
+### Allowing paths
+
+1. A path becomes allowed only when the user picks a file/folder in a native dialog or drops
+   a Markdown file on the window.
+2. Picking or dropping a file allows its **containing folder**, so the tree can show siblings.
+3. Every path-taking method resolves the real path (including symlinks) and checks it is
+   inside an allowed folder. `..` traversal, sibling prefixes such as `/docs2` vs `/docs`
+   and symlink escapes are rejected with `DENIED`.
+4. A dropped folder or non-Markdown file is ignored and grants nothing. Only the first
+   dropped Markdown file is opened.
+
+### Drag and drop
+
+Wails needs `EnableFileDrop` on the window and an element with `data-file-drop-target` in the
+DOM (the app root). Wails adds the `file-drop-target-active` class while dragging over it.
+The drop is delivered to Go as `WindowFilesDropped`; `main.go` calls `documents.AcceptDrop`
+and emits `file-opened` with `{ path }` or `{ error: { code, message } }`. The frontend only
+listens and then calls `ReadDocument(path)` like any other open. The frontend can never call
+the drop handler.
+
+### Lazy folder tree
+
+The frontend keeps root folders, an `expanded` map and a per-folder listing cache. Expanding
+a folder for the first time asks Go for `ListDir(path)`; collapsing and expanding again uses
+the cache. If a folder fails to load, the error is shown inline with a **Retry** button.
+Opening a file adds its folder as a root when no existing root already covers it, and expands
+the folders leading to the file. Path comparisons in JavaScript normalize separators and are
+case-insensitive for Windows-style paths; Go remains the authority for access checks.
+
+### Viewer
+
+Until Phase 3 replaces it with the Markdown pipeline, the viewer renders the document content
+as a plain text React node inside a `dir="auto"` container. Nothing is inserted as HTML.
 
 ## Planned backend (added with each phase)
 
 | Piece | Where | Phase |
 |---|---|---|
-| Document service: `PickFile`, `PickFolder`, `ReadDocument`, `ListDir` | `internal/documents/service.go` | 2 |
-| Access check: canonical real paths inside allowed folders, persisted allow-list | `internal/documents/access.go` | 2 |
 | Local image handler (image types only, `nosniff`, sandbox CSP) | `internal/documents/` | 3 |
 | Settings service: `GetSettings`, `SaveSettings`, `ResetSettings` | `internal/settings/service.go` | 4 |
 | Watcher: one document at a time, watches the parent folder, ~200 ms debounce | `internal/documents/watcher.go` | 5 |
-| Stable error codes: `NOT_FOUND`, `DENIED`, `NOT_UTF8`, `TOO_LARGE`, `IO` | `internal/documents/errors.go` | 2 |
 
-Events: `file-changed` (`{ path, kind: "modified" | "removed" }`) and `file-opened`
-(a file was dropped on the window).
+Events: `file-changed` (`{ path, kind: "modified" | "removed" }`, Phase 5) and `file-opened`
+(a file was dropped on the window, Phase 2).
 
 ## Frontend layers
 
 - `src/components/` — React function components, one CSS Module each.
-- `src/markdown/` — Markdown pipeline without React: markdown-it → DOMPurify → enhance
-  (Shiki, KaTeX, Mermaid loaded lazily, only when present).
+- `src/state/` — `appReducer.js` (pure state and path helpers) and `AppState.jsx`
+  (context + `useReducer` + async actions + `file-opened` subscription).
+- `src/markdown/` — Markdown pipeline without React (Phase 3): markdown-it → DOMPurify →
+  enhance (Shiki, KaTeX, Mermaid loaded lazily, only when present).
 - `src/themes/` — `themes.css` (all colours, `--app-*` and `--md-*` variables) and
-  `registry.js` (theme list + matching Shiki theme).
-- `src/state/` and `src/hooks/` — React context + `useReducer`, shortcuts, search, scroll.
+  `registry.js` (theme list + matching Shiki theme, Phase 4).
+- `src/hooks/` — shortcuts, search and scroll helpers (later phases).
 - `src/services/backend.js` — the only file that imports `@wailsio/runtime` or `bindings/`.
 
 ## Safety rules
 
 - Markdown is untrusted input. Sanitize before inserting HTML; no scripts, iframes, forms or
-  embedded objects.
+  embedded objects. Phase 2 inserts no HTML at all.
 - Go opens dialogs and receives drops; the UI can never grant itself access to a path.
 - Every path-taking method resolves the real path (including symlinks) and checks it is
   inside an allowed folder.
+- Prevu never writes to, renames or deletes the user's documents. The only file it writes is
+  its own state file in the user config folder.
 - User files are never served as HTML or JavaScript. Local images use one Go handler that
-  serves image types only with `nosniff` and a sandbox CSP header.
+  serves image types only with `nosniff` and a sandbox CSP header (Phase 3).
 - Remote images are blocked by default. External links ask first and open in the browser,
   only for `http`, `https` and `mailto`.
 - Mermaid runs in `strict` mode, KaTeX with `trust: false`.

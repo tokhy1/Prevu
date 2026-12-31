@@ -5,9 +5,32 @@ It opens files, shows them beautifully and refreshes when they change. It never 
 
 Built with **Go + Wails v3** on the backend and **React + Vite (JavaScript)** on the frontend.
 
-> **Status: Phase 1 — foundation and app shell.**
-> The empty app window opens and all checks pass. File opening, Markdown rendering,
-> themes, live refresh, search and diagrams arrive in the next phases (see [PLAN.md](PLAN.md)).
+> **Status: Phase 2 — open files, folders and drag and drop.**
+> You can open Markdown files, open folders and browse their Markdown files, reopen recent
+> files and drop a Markdown file on the window. Files are shown as read-only plain text until
+> Markdown rendering arrives in Phase 3. Themes, live refresh, search and diagrams arrive in
+> the next phases (see [PLAN.md](PLAN.md)).
+
+## What works in Phase 2
+
+- **Open file** picks one Markdown file (`.md`, `.markdown`) and allows its folder.
+- **Open folder** adds a folder to the sidebar tree. Folders load lazily, only when expanded,
+  and only show folders and Markdown files (hidden entries are skipped).
+- **Drag and drop** a Markdown file onto the window to open it. Go accepts the drop and
+  allows its folder; the UI only receives a `file-opened` event.
+- **Recent files** lists up to 10 files that still exist and are still allowed.
+- Arabic and other Unicode names and content work, and the viewer sets `dir="auto"` so
+  right-to-left text reads correctly.
+- Files larger than 5 MB and files that are not valid UTF-8 are refused with a clear message.
+- Every read resolves the real path, including symlinks, and checks it is inside a folder you
+  picked or dropped. The UI cannot grant itself access to a path.
+
+Prevu keeps a small state file in the user's config folder (for example
+`%AppData%\Prevu\documents.json` on Windows, `~/Library/Application Support/Prevu/documents.json`
+on macOS and `~/.config/Prevu/documents.json` on Linux). It stores only the allowed folder
+paths and recent file paths, never document contents. Deleting it resets access and recents.
+
+`fixtures/` has sample files to try: `welcome.md`, `مرحبا.md` and `empty.md`.
 
 ## Requirements
 
@@ -48,13 +71,16 @@ wails3 build
 ```
 .
 ├─ main.go                  app and window setup (wires everything together)
-├─ internal/                services (documents, settings) — added with their phases
+├─ internal/
+│  └─ documents/            document service, access check, state file, drop handling
 ├─ frontend/                React + Vite frontend
-│  ├─ src/components/       Toolbar, Sidebar, Viewer, Outline, StatusBar, ...
+│  ├─ src/components/       Toolbar, Sidebar, FolderTree, Viewer, Outline, StatusBar, ...
+│  ├─ src/state/            appReducer + AppState (context, useReducer, async actions)
 │  ├─ src/themes/           theme tokens (the only place colours live)
 │  ├─ src/styles/           global reset and layout tokens
 │  ├─ src/services/         backend.js — the only file that imports Wails
 │  └─ bindings/             generated, do not edit
+├─ fixtures/                welcome.md, مرحبا.md, empty.md
 ├─ build/                   Wails packaging files, config.yml, icons
 ├─ Taskfile.yml             build tasks (pnpm)
 ├─ docs/                    architecture and other notes

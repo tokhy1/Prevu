@@ -13,6 +13,14 @@
   --app-text: #1f2328;
   --app-muted: #5c6672;
   --app-badge-bg: #eaeef3;
+  --app-hover: #eef2f7;
+  --app-active-bg: #e3ecfb;
+  --app-focus: #2f6fec;
+  --app-danger-bg: #fdecec;
+  --app-danger-border: #f0b8b8;
+  --app-danger-text: #9b1c1c;
+  --app-drop-border: #2f6fec;
+  --app-drop-overlay: rgba(47, 111, 236, 0.12);
 
   --md-bg: #ffffff;
   --md-text: #1f2328;
@@ -29,6 +37,14 @@
     --app-text: #e6e9ef;
     --app-muted: #98a2b3;
     --app-badge-bg: #252b35;
+    --app-hover: #242a34;
+    --app-active-bg: #21324d;
+    --app-focus: #6ea8fe;
+    --app-danger-bg: #3a1f22;
+    --app-danger-border: #7a3038;
+    --app-danger-text: #ffb4b4;
+    --app-drop-border: #6ea8fe;
+    --app-drop-overlay: rgba(110, 168, 254, 0.14);
 
     --md-bg: #101318;
     --md-text: #e6e9ef;
