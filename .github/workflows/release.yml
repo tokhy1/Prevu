@@ -1,0 +1,106 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  WAILS_VERSION: v3.1.0
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, name: windows-x64 }
+          - { runner: macos-latest, name: macos-arm64 }
+          - { runner: macos-15-intel, name: macos-x64 }
+          - { runner: ubuntu-24.04, name: linux-x64 }
+          - { runner: ubuntu-24.04-arm, name: linux-arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the app version
+        if: runner.os == 'Linux'
+        run: |
+          version=$(yq '.info.version' build/config.yml)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+
+      - name: Install NSIS
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nsis -y
+          "C:\Program Files (x86)\NSIS" >> $env:GITHUB_PATH
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+      - run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - run: wails3 package
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+
+      - name: Collect files with clear names
+        shell: bash
+        run: |
+          mkdir out
+          base="Prevu-${GITHUB_REF_NAME}-${{ matrix.name }}"
+          shopt -s nullglob
+          case "$RUNNER_OS" in
+            Windows)
+              for f in bin/*installer*.exe; do cp "$f" "out/$base-setup.exe"; done ;;
+            macOS)
+              for f in bin/*.app; do ditto -c -k --keepParent "$f" "out/$base.zip"; done ;;
+            Linux)
+              for f in bin/*.AppImage; do cp "$f" "out/$base.AppImage"; done
+              for f in bin/*.deb; do cp "$f" "out/$base.deb"; done
+              for f in bin/*.rpm; do cp "$f" "out/$base.rpm"; done ;;
+          esac
+          ls -l bin out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Prevu $GITHUB_REF_NAME" --generate-notes
