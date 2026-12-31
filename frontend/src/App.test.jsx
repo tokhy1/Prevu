@@ -115,9 +115,10 @@ describe("App shell", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Open file" }));
 
+    const article = await screen.findByRole("article", { name: "guide.md" });
     expect(
-      await screen.findByRole("article", { name: "guide.md" }),
-    ).toHaveTextContent("# Guide");
+      within(article).getByRole("heading", { level: 1, name: "Guide" }),
+    ).toBeInTheDocument();
   });
 
   it("does nothing when the file or folder dialog is cancelled", async () => {
@@ -157,7 +158,9 @@ describe("Opening files", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open file" }));
 
     const article = await screen.findByRole("article", { name: "guide.md" });
-    expect(article).toHaveTextContent("# Guide");
+    expect(
+      within(article).getByRole("heading", { level: 1, name: "Guide" }),
+    ).toBeInTheDocument();
     expect(article).toHaveTextContent("مرحبا");
     expect(backend.readDocument).toHaveBeenCalledWith("/docs/guide.md");
     expect(screen.getByRole("contentinfo")).toHaveTextContent("guide.md");
@@ -232,13 +235,29 @@ describe("Opening files", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open file" }));
 
     const article = await screen.findByRole("article", { name: "good.md" });
-    expect(article).toHaveTextContent("# Good");
+    expect(
+      within(article).getByRole("heading", { level: 1, name: "Good" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("contentinfo")).toHaveTextContent("good.md");
   });
 
-  it("renders document content as plain text with dir auto even when it looks like HTML", async () => {
-    const content = "# مرحبا بالعالم\n\n<script>alert('x')</script>\nنص عربي 😀";
+  it("renders Markdown with dir auto and strips unsafe HTML", async () => {
+    const content = [
+      "---",
+      "title: Arabic Demo",
+      "---",
+      "",
+      "# مرحبا بالعالم",
+      "",
+      "<script>alert('x')</script>",
+      "",
+      "نص عربي 😀",
+      "",
+      "```js",
+      "const ok = true;",
+      "```",
+    ].join("\n");
     backend.recentFiles.mockResolvedValue([
       { path: "/notes/مرحبا.md", name: "مرحبا.md", folder: "/notes" },
     ]);
@@ -264,13 +283,14 @@ describe("Opening files", () => {
 
     const article = await screen.findByRole("article", { name: "مرحبا.md" });
     expect(backend.readDocument).toHaveBeenCalledWith("/notes/مرحبا.md");
-    expect(article).toHaveTextContent("مرحبا بالعالم");
-    expect(article).toHaveTextContent("<script>alert('x')</script>");
+    expect(
+      within(article).getByRole("heading", { level: 1, name: "مرحبا بالعالم" }),
+    ).toHaveAttribute("dir", "auto");
+    expect(article).toHaveTextContent("Arabic Demo");
+    expect(article).toHaveTextContent("نص عربي 😀");
+    expect(article).not.toHaveTextContent("alert('x')");
     expect(container.querySelector("script")).toBeNull();
-
-    const contentNode = article.firstElementChild;
-    expect(contentNode).toHaveAttribute("dir", "auto");
-    expect(contentNode.textContent).toBe(content);
+    expect(container.querySelector("pre")).toHaveAttribute("dir", "ltr");
 
     expect(screen.getByRole("contentinfo")).toHaveTextContent("مرحبا.md");
     expect(
@@ -283,6 +303,88 @@ describe("Opening files", () => {
       "auto",
     );
     expect(backend.listDir).toHaveBeenCalledWith("/notes");
+  });
+
+  it("renders tables, task lists, local images, blocked remote notice, empty files and safe anchor clicks", async () => {
+    const content = [
+      "# Overview",
+      "",
+      "| Col | Val |",
+      "| :--- | ---: |",
+      "| One | 1 |",
+      "",
+      "- [x] Checked item",
+      "",
+      "![Local](pic.png)",
+      "![Remote](https://example.com/remote.png)",
+      "",
+      "[Jump](#overview)",
+      "[External](https://example.com)",
+    ].join("\n");
+
+    backend.pickFile
+      .mockResolvedValueOnce("/docs/feature.md")
+      .mockResolvedValueOnce("/docs/empty.md");
+    backend.readDocument
+      .mockResolvedValueOnce(
+        makeDocument({
+          path: "/docs/feature.md",
+          name: "feature.md",
+          folder: "/docs",
+          content,
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeDocument({
+          path: "/docs/empty.md",
+          name: "empty.md",
+          folder: "/docs",
+          content: "",
+          size: 0,
+        }),
+      );
+
+    render(<App />);
+    await screen.findByText("No recent files");
+
+    fireEvent.click(screen.getByRole("button", { name: "Open file" }));
+
+    const article = await screen.findByRole("article", { name: "feature.md" });
+    expect(within(article).getByRole("table")).toBeInTheDocument();
+    expect(within(article).getByRole("checkbox")).toBeDisabled();
+    expect(within(article).getByRole("checkbox")).toBeChecked();
+
+    const localImg = within(article).getByRole("img", { name: "Local" });
+    expect(localImg).toHaveAttribute(
+      "src",
+      "/_prevu/image?path=%2Fdocs%2Fpic.png",
+    );
+    expect(within(article).getByRole("status")).toHaveTextContent(
+      "Remote images are blocked by default (1 blocked).",
+    );
+
+    const heading = within(article).getByRole("heading", {
+      level: 1,
+      name: "Overview",
+    });
+    const scrollSpy = vi.fn();
+    heading.scrollIntoView = scrollSpy;
+    fireEvent.click(within(article).getByRole("link", { name: "Jump" }));
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+
+    const extLink = within(article).getByRole("link", { name: "External" });
+    const clickEvent = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+    });
+    extLink.dispatchEvent(clickEvent);
+    expect(clickEvent.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open file" }));
+    const emptyArticle = await screen.findByRole("article", {
+      name: "empty.md",
+    });
+    expect(emptyArticle).toHaveTextContent("This file is empty.");
   });
 });
 
@@ -340,7 +442,9 @@ describe("Folder tree", () => {
     fireEvent.click(within(tree).getByRole("button", { name: "b.md" }));
 
     const article = await screen.findByRole("article", { name: "b.md" });
-    expect(article).toHaveTextContent("# B");
+    expect(
+      within(article).getByRole("heading", { level: 1, name: "B" }),
+    ).toBeInTheDocument();
     expect(backend.readDocument).toHaveBeenCalledWith("/docs/Sub/b.md");
     expect(
       within(tree).getByRole("button", { name: "b.md" }),
@@ -418,9 +522,10 @@ describe("Dropped files", () => {
     });
 
     expect(backend.readDocument).toHaveBeenCalledWith("/drop/note.md");
+    const dropped = await screen.findByRole("article", { name: "note.md" });
     expect(
-      await screen.findByRole("article", { name: "note.md" }),
-    ).toHaveTextContent("# Dropped");
+      within(dropped).getByRole("heading", { level: 1, name: "Dropped" }),
+    ).toBeInTheDocument();
 
     act(() => {
       dropHandler({

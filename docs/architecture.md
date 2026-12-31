@@ -15,16 +15,19 @@ React (WebView)                       Go (Wails services)
   file-changed / file-opened  ◀─events────  Watcher / app
 ```
 
-## Current state (Phase 2)
+## Current state (Phase 3)
 
-- `main.go` creates the Wails application with the embedded `frontend/dist` assets, opens one
-  window titled "Prevu" with `EnableFileDrop`, and registers `internal/documents.Service`
-  with `documents.MarshalError`. It also wires the native dialogs (`wailsPicker`), the
-  `file-opened` event and the `WindowFilesDropped` listener.
+- `main.go` creates the Wails application with the embedded `frontend/dist` assets, wires the
+  local image middleware (`documents.NewImageHandler`), opens one window titled "Prevu" with
+  `EnableFileDrop`, and registers `internal/documents.Service` with `documents.MarshalError`.
+  It also wires the native dialogs (`wailsPicker`), the `file-opened` event and the
+  `WindowFilesDropped` listener.
 - `internal/documents/` is the whole backend for this phase:
   - `access.go` — canonical paths (`filepath.Abs` + `filepath.EvalSymlinks`), the folder
     allow-list and containment checks with `filepath.Rel`.
   - `service.go` — the five bound methods and the lazy `ListDir`.
+  - `images.go` — `NewImageHandler`, serving local images on `/_prevu/image` after running
+    `Access.CheckFile`, extension/header checks, `nosniff`, and a sandbox CSP header.
   - `store.go` — `Prevu/documents.json` in the OS user config folder (atomic temp + rename,
     private permissions; missing or corrupt files are treated as empty state).
   - `errors.go` — typed errors with stable codes and JSON marshaling for Wails.
@@ -32,10 +35,14 @@ React (WebView)                       Go (Wails services)
 - `frontend/src/services/backend.js` is the only file that imports `@wailsio/runtime` or
   `frontend/bindings/`. It normalizes Wails errors (`error.cause` is the JSON from
   `MarshalError`) into `BackendError { code, message }`.
+- `frontend/src/markdown/` renders Markdown without React (`frontmatter.js`, `paths.js`,
+  `parser.js`, `sanitize.js`, `render.js`), enforcing `dir="auto"` on text blocks, `dir="ltr"`
+  on code, remote image blocking, and strict DOMPurify sanitization. See
+  [markdown-support.md](markdown-support.md).
 - `frontend/src/state/` holds the React context + `useReducer` store and its async actions.
 - `frontend/src/components/` renders the toolbar with **Open file** / **Open folder**, an
-  error banner, a lazy folder tree, recent files, the plain-text viewer and the status bar.
-  Every colour comes from `frontend/src/themes/themes.css`.
+  error banner, a lazy folder tree, recent files, the sanitized Markdown viewer and the
+  status bar. Every colour comes from `frontend/src/themes/themes.css`.
 - `build/config.yml` holds the product metadata (`com.prevu.desktop`, version `0.1.0`).
   `wails3 task common:update:build-assets` regenerates the packaging files under `build/`.
 
@@ -93,14 +100,14 @@ case-insensitive for Windows-style paths; Go remains the authority for access ch
 
 ### Viewer
 
-Until Phase 3 replaces it with the Markdown pipeline, the viewer renders the document content
-as a plain text React node inside a `dir="auto"` container. Nothing is inserted as HTML.
+The viewer renders the document through `frontend/src/markdown/render.js` (`markdown-it`
+plus `DOMPurify`), renders extracted frontmatter as React text nodes, announces blocked
+remote images, and intercepts link clicks so the WebView never navigates away from the app.
 
 ## Planned backend (added with each phase)
 
 | Piece | Where | Phase |
 |---|---|---|
-| Local image handler (image types only, `nosniff`, sandbox CSP) | `internal/documents/` | 3 |
 | Settings service: `GetSettings`, `SaveSettings`, `ResetSettings` | `internal/settings/service.go` | 4 |
 | Watcher: one document at a time, watches the parent folder, ~200 ms debounce | `internal/documents/watcher.go` | 5 |
 
@@ -122,14 +129,14 @@ Events: `file-changed` (`{ path, kind: "modified" | "removed" }`, Phase 5) and `
 ## Safety rules
 
 - Markdown is untrusted input. Sanitize before inserting HTML; no scripts, iframes, forms or
-  embedded objects. Phase 2 inserts no HTML at all.
+  embedded objects.
 - Go opens dialogs and receives drops; the UI can never grant itself access to a path.
 - Every path-taking method resolves the real path (including symlinks) and checks it is
   inside an allowed folder.
 - Prevu never writes to, renames or deletes the user's documents. The only file it writes is
   its own state file in the user config folder.
 - User files are never served as HTML or JavaScript. Local images use one Go handler that
-  serves image types only with `nosniff` and a sandbox CSP header (Phase 3).
+  serves image types only with `nosniff` and a sandbox CSP header.
 - Remote images are blocked by default. External links ask first and open in the browser,
   only for `http`, `https` and `mailto`.
 - Mermaid runs in `strict` mode, KaTeX with `trust: false`.
