@@ -2,9 +2,13 @@ package main
 
 import (
 	"embed"
+	"errors"
 	"log"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"prevu/internal/documents"
 )
 
 // The built frontend is embedded so the app runs offline from a single binary.
@@ -12,10 +16,28 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+func init() {
+	// Registering the event lets the binding generator emit its data shape.
+	application.RegisterEvent[documents.FileOpened]("file-opened")
+}
+
 func main() {
+	statePath, err := documents.DefaultStatePath()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	picker := &wailsPicker{}
+	docs := documents.NewService(picker, statePath)
+
 	app := application.New(application.Options{
 		Name:        "Prevu",
 		Description: "A small, fast, read-only Markdown previewer",
+		Services: []application.Service{
+			application.NewServiceWithOptions(docs, application.ServiceOptions{
+				MarshalError: documents.MarshalError,
+			}),
+		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
@@ -24,16 +46,63 @@ func main() {
 		},
 	})
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:     "Prevu",
-		Width:     1200,
-		Height:    800,
-		MinWidth:  720,
-		MinHeight: 480,
-		URL:       "/",
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:          "Prevu",
+		Width:          1200,
+		Height:         800,
+		MinWidth:       720,
+		MinHeight:      480,
+		URL:            "/",
+		EnableFileDrop: true,
+	})
+	picker.app = app
+	picker.window = window
+
+	// Drops are handled in Go: the frontend can never allow a path by itself.
+	window.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
+		path, dropErr := documents.AcceptDrop(docs, event.Context().DroppedFiles())
+		if dropErr != nil {
+			app.Event.Emit("file-opened", documents.FileOpened{Error: documents.ErrorInfoFrom(dropErr)})
+			return
+		}
+		app.Event.Emit("file-opened", documents.FileOpened{Path: path})
 	})
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// wailsPicker connects the document service to Wails' native dialogs.
+type wailsPicker struct {
+	app    *application.App
+	window *application.WebviewWindow
+}
+
+func (p *wailsPicker) PickFile() (string, error) {
+	if p.app == nil || p.window == nil {
+		return "", errors.New("file dialog is not ready")
+	}
+	return p.app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		Title:          "Open Markdown file",
+		ButtonText:     "Open",
+		CanChooseFiles: true,
+		Filters: []application.FileFilter{
+			{DisplayName: "Markdown files (*.md, *.markdown)", Pattern: "*.md;*.markdown"},
+		},
+		Window: p.window,
+	}).PromptForSingleSelection()
+}
+
+func (p *wailsPicker) PickFolder() (string, error) {
+	if p.app == nil || p.window == nil {
+		return "", errors.New("folder dialog is not ready")
+	}
+	return p.app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		Title:                "Open folder",
+		ButtonText:           "Open",
+		CanChooseFiles:       false,
+		CanChooseDirectories: true,
+		Window:               p.window,
+	}).PromptForSingleSelection()
 }
