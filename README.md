@@ -5,32 +5,39 @@ It opens files, shows them beautifully and refreshes when they change. It never 
 
 Built with **Go + Wails v3** on the backend and **React + Vite (JavaScript)** on the frontend.
 
-> **Status: Phase 2 — open files, folders and drag and drop.**
-> You can open Markdown files, open folders and browse their Markdown files, reopen recent
-> files and drop a Markdown file on the window. Files are shown as read-only plain text until
-> Markdown rendering arrives in Phase 3. Themes, live refresh, search and diagrams arrive in
-> the next phases (see [PLAN.md](PLAN.md)).
+> **Status: Phase 3 — Markdown rendering and typography.**
+> You can open Markdown files, browse allowed folders, reopen recent files, drop a file on
+> the window, and view formatted Markdown (headings, tables, task lists, footnotes,
+> frontmatter, code blocks, `<details>`, Arabic/RTL text, and local images) with unsafe HTML
+> stripped. Themes, live refresh, search, and diagrams arrive in the next phases (see
+> [PLAN.md](PLAN.md)).
 
-## What works in Phase 2
+## What works in Phase 3
 
+- **Markdown pipeline (`markdown-it` + `DOMPurify`):** renders headings, lists, task lists,
+  tables, footnotes, frontmatter properties, code blocks (`dir="ltr"`), and safe `<details>`
+  blocks while removing `<script>`, `<iframe>`, `<form>`, `<style>`, and inline event handlers.
+- **Local images:** relative images inside allowed folders load safely through a Go handler
+  (`image/*` only, `X-Content-Type-Options: nosniff`, sandbox CSP). Remote images are blocked
+  by default.
 - **Open file** picks one Markdown file (`.md`, `.markdown`) and allows its folder.
 - **Open folder** adds a folder to the sidebar tree. Folders load lazily, only when expanded,
   and only show folders and Markdown files (hidden entries are skipped).
 - **Drag and drop** a Markdown file onto the window to open it. Go accepts the drop and
   allows its folder; the UI only receives a `file-opened` event.
 - **Recent files** lists up to 10 files that still exist and are still allowed.
-- Arabic and other Unicode names and content work, and the viewer sets `dir="auto"` so
-  right-to-left text reads correctly.
+- Arabic and other Unicode names and content work, with `dir="auto"` on text blocks so
+  right-to-left text reads correctly while code remains left-to-right.
 - Files larger than 5 MB and files that are not valid UTF-8 are refused with a clear message.
-- Every read resolves the real path, including symlinks, and checks it is inside a folder you
-  picked or dropped. The UI cannot grant itself access to a path.
+- Every read (including local images) resolves the real path, including symlinks, and checks
+  it is inside a folder you picked or dropped. The UI cannot grant itself access to a path.
 
 Prevu keeps a small state file in the user's config folder (for example
 `%AppData%\Prevu\documents.json` on Windows, `~/Library/Application Support/Prevu/documents.json`
 on macOS and `~/.config/Prevu/documents.json` on Linux). It stores only the allowed folder
 paths and recent file paths, never document contents. Deleting it resets access and recents.
 
-`fixtures/` has sample files to try: `welcome.md`, `مرحبا.md` and `empty.md`.
+`fixtures/` has sample files to try: `welcome.md`, `markdown-demo.md`, `مرحبا.md`, and `empty.md`.
 
 ## Requirements
 
@@ -75,12 +82,13 @@ wails3 build
 │  └─ documents/            document service, access check, state file, drop handling
 ├─ frontend/                React + Vite frontend
 │  ├─ src/components/       Toolbar, Sidebar, FolderTree, Viewer, Outline, StatusBar, ...
+│  ├─ src/markdown/         markdown-it + DOMPurify pipeline (no React code)
 │  ├─ src/state/            appReducer + AppState (context, useReducer, async actions)
 │  ├─ src/themes/           theme tokens (the only place colours live)
 │  ├─ src/styles/           global reset and layout tokens
 │  ├─ src/services/         backend.js — the only file that imports Wails
 │  └─ bindings/             generated, do not edit
-├─ fixtures/                welcome.md, مرحبا.md, empty.md
+├─ fixtures/                welcome.md, markdown-demo.md, مرحبا.md, empty.md, sample-diagram.svg
 ├─ build/                   Wails packaging files, config.yml, icons
 ├─ Taskfile.yml             build tasks (pnpm)
 ├─ docs/                    architecture and other notes

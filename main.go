@@ -4,6 +4,7 @@ import (
 	"embed"
 	"errors"
 	"log"
+	"net/http"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -29,6 +30,7 @@ func main() {
 
 	picker := &wailsPicker{}
 	docs := documents.NewService(picker, statePath)
+	imageHandler := documents.NewImageHandler(docs)
 
 	app := application.New(application.Options{
 		Name:        "Prevu",
@@ -40,6 +42,15 @@ func main() {
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
+			Middleware: func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == documents.ImageRoute {
+						imageHandler.ServeHTTP(w, r)
+						return
+					}
+					next.ServeHTTP(w, r)
+				})
+			},
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
