@@ -1,0 +1,13 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--app-bg);
+  color: var(--app-text);
+}
+
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}

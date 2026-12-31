@@ -1,0 +1,40 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --app-font-ui:
+    system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue",
+    Arial, sans-serif;
+  --app-font-mono:
+    ui-monospace, "Cascadia Code", "SF Mono", Consolas, "Liberation Mono",
+    monospace;
+  --app-toolbar-height: 44px;
+  --app-statusbar-height: 28px;
+  --app-sidebar-width: 240px;
+  --app-outline-width: 220px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--app-font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  background: var(--app-bg);
+  color: var(--app-text);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}

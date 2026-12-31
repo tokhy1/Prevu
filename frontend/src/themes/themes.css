@@ -1,0 +1,37 @@
+/*
+ * Theme tokens. Every colour in the app comes from this file.
+ * `--app-*` styles the interface, `--md-*` styles the document.
+ * Switching `data-theme` on <html> switches the theme.
+ */
+
+[data-theme="system"] {
+  color-scheme: light;
+
+  --app-bg: #f3f5f8;
+  --app-surface: #ffffff;
+  --app-border: #d8dee6;
+  --app-text: #1f2328;
+  --app-muted: #5c6672;
+  --app-badge-bg: #eaeef3;
+
+  --md-bg: #ffffff;
+  --md-text: #1f2328;
+  --md-muted: #5c6672;
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-theme="system"] {
+    color-scheme: dark;
+
+    --app-bg: #14171c;
+    --app-surface: #1b1f26;
+    --app-border: #2c323d;
+    --app-text: #e6e9ef;
+    --app-muted: #98a2b3;
+    --app-badge-bg: #252b35;
+
+    --md-bg: #101318;
+    --md-text: #e6e9ef;
+    --md-muted: #98a2b3;
+  }
+}
