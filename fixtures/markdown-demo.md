@@ -26,6 +26,28 @@ footnote[^1].
 - [x] Tables with alignment, footnotes, and frontmatter
 - [x] Safe `<details>` blocks and local images
 - [x] Live refresh (Phase 5)
+- [x] Search, outline, shortcuts, and math/diagrams (Phases 6–7)
+
+> [!NOTE]
+> Callouts highlight important notes, tips, and warnings without extra clutter.
+
+> [!TIP] Shortcut Reference
+> Open Settings (`Ctrl+,` or `Cmd+,`) to see all keyboard shortcuts.
+
+## Wikilinks & Math
+
+Jump to [[welcome|Welcome Guide]] or inline math $E = mc^2$.
+
+$$
+\sum_{i=1}^{n} i = \frac{n(n + 1)}{2}
+$$
+
+## Diagrams
+
+```mermaid
+flowchart LR
+  A[Markdown] --> B[DOMPurify] --> C[Prevu Viewer]
+```
 
 ## Tables
 

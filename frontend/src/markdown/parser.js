@@ -6,10 +6,21 @@ import {
   isRemoteUrl,
   isSafeDataImage,
   LOCAL_IMAGE_ROUTE,
+  parseWikilink,
   resolveLocalImagePath,
   slugifyHeading,
   toLocalImageUrl,
 } from "./paths.js";
+
+const CALLOUT_LABELS = Object.freeze({
+  note: "Note",
+  tip: "Tip",
+  important: "Important",
+  warning: "Warning",
+  caution: "Caution",
+});
+
+const CALLOUT_RE = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]+([^\n]*))?/i;
 
 const RTL_TEXT_BLOCKS = new Set([
   "paragraph_open",
@@ -59,6 +70,259 @@ function extractInlineText(token) {
     .join("");
 }
 
+function mathInlineRule(state, silent) {
+  if (state.src.charCodeAt(state.pos) !== 0x24 /* $ */) {
+    return false;
+  }
+  if (state.src.charCodeAt(state.pos + 1) === 0x24) {
+    return false;
+  }
+  // Do not treat escaped \$ as math.
+  if (state.pos > 0 && state.src.charCodeAt(state.pos - 1) === 0x5c /* \ */) {
+    return false;
+  }
+
+  const start = state.pos + 1;
+  if (start >= state.posMax) {
+    return false;
+  }
+  const firstChar = state.src.charCodeAt(start);
+  if (firstChar === 0x20 || firstChar === 0x09 || firstChar === 0x0a) {
+    return false;
+  }
+
+  let match = start;
+  while (match < state.posMax) {
+    const ch = state.src.charCodeAt(match);
+    if (ch === 0x5c /* \ */) {
+      match += 2;
+      continue;
+    }
+    if (ch === 0x0a || ch === 0x60 /* ` */) {
+      return false;
+    }
+    if (ch === 0x24 /* $ */) {
+      if (match === start) {
+        return false;
+      }
+      const prevChar = state.src.charCodeAt(match - 1);
+      if (prevChar === 0x20 || prevChar === 0x09) {
+        return false;
+      }
+      const nextChar = match + 1 < state.posMax ? state.src.charCodeAt(match + 1) : 0;
+      if (nextChar >= 0x30 && nextChar <= 0x39 /* 0-9 */) {
+        return false;
+      }
+      if (!silent) {
+        const token = state.push("prevu_math_inline", "", 0);
+        token.content = state.src.slice(start, match);
+      }
+      state.pos = match + 1;
+      return true;
+    }
+    match += 1;
+  }
+
+  return false;
+}
+
+function mathBlockRule(state, startLine, endLine, silent) {
+  let pos = state.bMarks[startLine] + state.tShift[startLine];
+  let max = state.eMarks[startLine];
+
+  if (pos + 2 > max || state.src.slice(pos, pos + 2) !== "$$") {
+    return false;
+  }
+
+  pos += 2;
+  let firstLine = state.src.slice(pos, max);
+
+  // Single-line display math: $$ ... $$
+  const trimmedFirst = firstLine.trim();
+  if (trimmedFirst.endsWith("$$") && trimmedFirst.length >= 2) {
+    const inner = trimmedFirst.slice(0, -2).trim();
+    if (!inner) {
+      return false;
+    }
+    if (silent) {
+      return true;
+    }
+    state.line = startLine + 1;
+    const token = state.push("prevu_math_block", "", 0);
+    token.block = true;
+    token.content = inner;
+    token.map = [startLine, state.line];
+    return true;
+  }
+
+  if (silent) {
+    return true;
+  }
+
+  let nextLine = startLine;
+  let foundClose = false;
+  let lastLine = "";
+
+  while (nextLine + 1 < endLine) {
+    nextLine += 1;
+    const linePos = state.bMarks[nextLine] + state.tShift[nextLine];
+    const lineMax = state.eMarks[nextLine];
+    if (linePos < lineMax && state.sCount[nextLine] < state.blkIndent) {
+      break;
+    }
+    const lineText = state.src.slice(linePos, lineMax);
+    if (lineText.trim() === "$$") {
+      foundClose = true;
+      break;
+    }
+    const closeIdx = lineText.indexOf("$$");
+    if (closeIdx >= 0 && lineText.slice(closeIdx + 2).trim() === "") {
+      lastLine = lineText.slice(0, closeIdx);
+      foundClose = true;
+      break;
+    }
+  }
+
+  if (!foundClose) {
+    return false;
+  }
+
+  const lines = [];
+  if (firstLine.trim()) {
+    lines.push(firstLine);
+  }
+  for (let i = startLine + 1; i < nextLine; i++) {
+    const lineStart = state.bMarks[i] + Math.min(state.tShift[i], state.blkIndent);
+    lines.push(state.src.slice(lineStart, state.eMarks[i]));
+  }
+  if (lastLine) {
+    lines.push(lastLine);
+  }
+
+  state.line = nextLine + 1;
+  const token = state.push("prevu_math_block", "", 0);
+  token.block = true;
+  token.content = lines.join("\n").trim();
+  token.map = [startLine, state.line];
+  return true;
+}
+
+function wikilinkInlineRule(state, silent) {
+  if (
+    state.pos + 4 > state.posMax ||
+    state.src.charCodeAt(state.pos) !== 0x5b ||
+    state.src.charCodeAt(state.pos + 1) !== 0x5b
+  ) {
+    return false;
+  }
+  if (state.pos > 0 && state.src.charCodeAt(state.pos - 1) === 0x21 /* ! */) {
+    return false;
+  }
+
+  const start = state.pos + 2;
+  const close = state.src.indexOf("]]", start);
+  if (close < 0 || close >= state.posMax) {
+    return false;
+  }
+  const rawInner = state.src.slice(start, close);
+  if (rawInner.includes("\n")) {
+    return false;
+  }
+
+  const parsed = parseWikilink(rawInner);
+  if (!parsed) {
+    return false;
+  }
+
+  if (!silent) {
+    const open = state.push("link_open", "a", 1);
+    open.attrPush(["href", parsed.href]);
+    open.attrPush(["data-link-kind", parsed.kind]);
+    if (parsed.kind === "local") {
+      open.attrPush(["data-wikilink", "true"]);
+    }
+    const text = state.push("text", "", 0);
+    text.content = parsed.label;
+    state.push("link_close", "a", -1);
+  }
+
+  state.pos = close + 2;
+  return true;
+}
+
+function applyCalloutTransform(state) {
+  const tokens = state.tokens;
+  const Token = state.Token;
+
+  for (let i = 0; i < tokens.length; i++) {
+    const openToken = tokens[i];
+    if (openToken.type !== "blockquote_open") {
+      continue;
+    }
+
+    const firstP = tokens[i + 1];
+    const inline = tokens[i + 2];
+    const firstPClose = tokens[i + 3];
+    if (
+      !firstP ||
+      firstP.type !== "paragraph_open" ||
+      !inline ||
+      inline.type !== "inline" ||
+      !firstPClose ||
+      firstPClose.type !== "paragraph_close"
+    ) {
+      continue;
+    }
+
+    const match = inline.content.match(CALLOUT_RE);
+    if (!match) {
+      continue;
+    }
+
+    const type = match[1].toLowerCase();
+    const customTitle = (match[2] ?? "").trim();
+    const titleText = customTitle || CALLOUT_LABELS[type];
+
+    setAttr(openToken, "class", "prevu-callout");
+    setAttr(openToken, "data-callout", type);
+
+    const titleOpen = new Token("paragraph_open", "p", 1);
+    titleOpen.attrPush(["class", "prevu-callout-title"]);
+    titleOpen.attrPush(["dir", "auto"]);
+    const titleInline = new Token("inline", "", 0);
+    titleInline.content = titleText;
+    titleInline.children = [Object.assign(new Token("text", "", 0), { content: titleText })];
+    const titleClose = new Token("paragraph_close", "p", -1);
+
+    // Strip the `[!TYPE] title` header line from the first paragraph if a body
+    // follows after a newline; otherwise remove the empty marker paragraph.
+    const markerLength = match[0].length;
+    const restContent = inline.content.slice(markerLength).replace(/^\r?\n/, "");
+    if (!restContent.trim()) {
+      tokens.splice(i + 1, 3, titleOpen, titleInline, titleClose);
+      i += 3;
+      continue;
+    }
+
+    inline.content = restContent;
+    if (Array.isArray(inline.children)) {
+      const breakIndex = inline.children.findIndex(
+        (child) => child.type === "softbreak" || child.type === "hardbreak",
+      );
+      if (breakIndex >= 0) {
+        inline.children = inline.children.slice(breakIndex + 1);
+      } else {
+        inline.children = [
+          Object.assign(new Token("text", "", 0), { content: restContent }),
+        ];
+      }
+    }
+
+    tokens.splice(i + 1, 0, titleOpen, titleInline, titleClose);
+    i += 3;
+  }
+}
+
 function createMarkdownParser() {
   const md = new MarkdownIt({
     html: true,
@@ -70,6 +334,20 @@ function createMarkdownParser() {
   md.linkify.set({ fuzzyEmail: false });
   md.use(footnotePlugin);
   md.use(taskListsPlugin, { enabled: false });
+
+  md.block.ruler.before("fence", "prevu_math_block", mathBlockRule, {
+    alt: ["paragraph", "reference", "blockquote", "list"],
+  });
+  md.inline.ruler.before("escape", "prevu_math_inline", mathInlineRule);
+  md.inline.ruler.before("link", "prevu_wikilink", wikilinkInlineRule);
+
+  md.renderer.rules.prevu_math_inline = (tokens, idx) =>
+    `<span class="prevu-math-inline" data-math-display="false" dir="ltr">${escapeHtml(tokens[idx].content)}</span>`;
+
+  md.renderer.rules.prevu_math_block = (tokens, idx) =>
+    `<div class="prevu-math-block" data-math-display="true" dir="ltr">${escapeHtml(tokens[idx].content)}</div>\n`;
+
+  md.core.ruler.after("block", "prevu_callouts", applyCalloutTransform);
 
   // Add dir="auto" on text blocks, dir="ltr" on inline code, and stable IDs on
   // headings so Arabic/RTL paragraphs and #anchor links work cleanly.
@@ -106,7 +384,12 @@ function createMarkdownParser() {
     ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
 
   md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+    const token = tokens[idx];
+    const infoLang = (token.info ?? "").trim().split(/\s+/, 1)[0].toLowerCase();
     const rendered = defaultFence(tokens, idx, options, env, self);
+    if (infoLang === "mermaid") {
+      return rendered.replace(/^<pre(?![^>]*\bdata-mermaid=)/, '<pre data-mermaid="true" dir="ltr"');
+    }
     return rendered.replace(/^<pre(?![^>]*\bdir=)/, '<pre dir="ltr"');
   };
 

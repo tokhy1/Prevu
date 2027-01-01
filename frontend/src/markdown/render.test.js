@@ -3,6 +3,7 @@ import { extractFrontmatter } from "./frontmatter.js";
 import {
   classifyLink,
   isRemoteUrl,
+  parseWikilink,
   resolveLocalDocumentPath,
   resolveLocalImagePath,
 } from "./paths.js";
@@ -121,6 +122,26 @@ describe("path helpers", () => {
     });
     expect(resolveLocalDocumentPath("/docs", "https://example.com")).toBeNull();
     expect(resolveLocalDocumentPath("/docs", "#local-heading")).toBeNull();
+  });
+
+  it("parses wikilinks with optional aliases, headings and scheme guards", () => {
+    expect(parseWikilink("Welcome")).toEqual({
+      href: "Welcome.md",
+      label: "Welcome",
+      kind: "local",
+    });
+    expect(parseWikilink("notes/Guide.markdown#Setup|Read Setup")).toEqual({
+      href: "notes/Guide.markdown#setup",
+      label: "Read Setup",
+      kind: "local",
+    });
+    expect(parseWikilink("#Section Title|Jump")).toEqual({
+      href: "#section-title",
+      label: "Jump",
+      kind: "anchor",
+    });
+    expect(parseWikilink("javascript:alert(1)")).toBeNull();
+    expect(parseWikilink("")).toBeNull();
   });
 });
 
@@ -278,5 +299,55 @@ describe("renderMarkdown", () => {
     expect(blocked[0]).toHaveTextContent("Remote image blocked: Remote");
     expect(blocked[1]).toHaveTextContent("Remote image blocked: Tracker");
     expect(blocked[2]).toHaveTextContent("Image blocked: Data SVG");
+  });
+
+  it("renders callouts, math tokens, mermaid fence markers and wikilinks safely", () => {
+    const source = [
+      "> [!WARNING] Watch out",
+      "> Check **details** here.",
+      "",
+      "Inline math $a^2 + b^2 = c^2$, literal \\$5, price $5 and $10, code `$notmath$`.",
+      "",
+      "$$",
+      "\\frac{1}{2}",
+      "$$",
+      "",
+      "```mermaid",
+      "flowchart LR",
+      "  A --> B",
+      "```",
+      "",
+      "See [[Guide|The Guide]] or [[#Local Section]].",
+    ].join("\n");
+
+    const result = renderMarkdown(source, { docFolder: "/docs" });
+    const body = parseHtml(result.html);
+
+    const callout = body.querySelector("blockquote.prevu-callout");
+    expect(callout).toHaveAttribute("data-callout", "warning");
+    expect(callout.querySelector(".prevu-callout-title")).toHaveTextContent(
+      "Watch out",
+    );
+    expect(callout.querySelector("strong")).toHaveTextContent("details");
+
+    const inlineMath = body.querySelectorAll(".prevu-math-inline");
+    expect(inlineMath).toHaveLength(1);
+    expect(inlineMath[0]).toHaveAttribute("data-math-display", "false");
+    expect(inlineMath[0]).toHaveAttribute("dir", "ltr");
+    expect(inlineMath[0]).toHaveTextContent("a^2 + b^2 = c^2");
+
+    const blockMath = body.querySelectorAll(".prevu-math-block");
+    expect(blockMath).toHaveLength(1);
+    expect(blockMath[0]).toHaveAttribute("data-math-display", "true");
+    expect(blockMath[0]).toHaveTextContent("\\frac{1}{2}");
+
+    const mermaidPre = body.querySelector('pre[data-mermaid="true"]');
+    expect(mermaidPre).not.toBeNull();
+    expect(mermaidPre.textContent).toContain("flowchart LR");
+
+    const wiki = body.querySelector('a[data-wikilink="true"]');
+    expect(wiki).toHaveAttribute("href", "Guide.md");
+    expect(wiki).toHaveAttribute("data-link-kind", "local");
+    expect(wiki).toHaveTextContent("The Guide");
   });
 });

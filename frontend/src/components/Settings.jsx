@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { RotateCcw, X } from "lucide-react";
+import { getShortcutList } from "../hooks/useShortcuts.js";
 import { useAppState } from "../state/AppState";
 import {
   CODE_THEMES,
@@ -39,6 +40,8 @@ function Settings() {
   if (!settingsOpen) {
     return null;
   }
+
+  const shortcuts = getShortcutList();
 
   return (
     <div
@@ -276,6 +279,27 @@ function Settings() {
               />
               <span>Open last file on startup</span>
             </label>
+          </fieldset>
+
+          <fieldset className={styles.group}>
+            <legend className={styles.legend}>Keyboard Shortcuts</legend>
+            <dl className={styles.shortcutList}>
+              {shortcuts.map((shortcut) => (
+                <div key={shortcut.label} className={styles.shortcutRow}>
+                  <dt className={styles.shortcutLabel}>{shortcut.label}</dt>
+                  <dd className={styles.shortcutKeys}>
+                    {shortcut.keys.map((key, index) => (
+                      <span key={`${shortcut.label}-${key}`}>
+                        {index > 0 ? (
+                          <span className={styles.keyPlus}>+</span>
+                        ) : null}
+                        <kbd className={styles.kbd}>{key}</kbd>
+                      </span>
+                    ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </fieldset>
         </div>
 

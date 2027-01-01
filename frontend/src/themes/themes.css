@@ -45,6 +45,11 @@
   --md-search-bg: #fde68a;
   --md-search-active-bg: #f59e0b;
   --md-search-active-text: #11161c;
+  --md-callout-note: #0969da;
+  --md-callout-tip: #1a7f37;
+  --md-callout-important: #8250df;
+  --md-callout-warning: #9a6700;
+  --md-callout-caution: #cf222e;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -88,6 +93,11 @@
     --md-search-bg: #5c4b14;
     --md-search-active-bg: #d97706;
     --md-search-active-text: #ffffff;
+    --md-callout-note: #6ea8fe;
+    --md-callout-tip: #3fb950;
+    --md-callout-important: #bc8cff;
+    --md-callout-warning: #d29922;
+    --md-callout-caution: #f85149;
   }
 }
 
@@ -131,6 +141,11 @@
   --md-search-bg: #5c4b14;
   --md-search-active-bg: #d97706;
   --md-search-active-text: #ffffff;
+  --md-callout-note: #58a6ff;
+  --md-callout-tip: #3fb950;
+  --md-callout-important: #a371f7;
+  --md-callout-warning: #d29922;
+  --md-callout-caution: #f85149;
 }
 
 [data-theme="nord"] {
@@ -173,6 +188,11 @@
   --md-search-bg: #5e5023;
   --md-search-active-bg: #ebcb8b;
   --md-search-active-text: #2e3440;
+  --md-callout-note: #88c0d0;
+  --md-callout-tip: #a3be8c;
+  --md-callout-important: #b48ead;
+  --md-callout-warning: #ebcb8b;
+  --md-callout-caution: #bf616a;
 }
 
 [data-theme="dracula"] {
@@ -215,6 +235,11 @@
   --md-search-bg: #5c5024;
   --md-search-active-bg: #f1fa8c;
   --md-search-active-text: #282a36;
+  --md-callout-note: #8be9fd;
+  --md-callout-tip: #50fa7b;
+  --md-callout-important: #bd93f9;
+  --md-callout-warning: #ffb86c;
+  --md-callout-caution: #ff5555;
 }
 
 [data-theme="tokyo-night"] {
@@ -257,6 +282,11 @@
   --md-search-bg: #534620;
   --md-search-active-bg: #e0af68;
   --md-search-active-text: #1a1b26;
+  --md-callout-note: #7aa2f7;
+  --md-callout-tip: #9ece6a;
+  --md-callout-important: #bb9af7;
+  --md-callout-warning: #e0af68;
+  --md-callout-caution: #f7768e;
 }
 
 [data-theme="solarized-light"] {
@@ -299,6 +329,11 @@
   --md-search-bg: #f5e29b;
   --md-search-active-bg: #cb4b16;
   --md-search-active-text: #fdf6e3;
+  --md-callout-note: #268bd2;
+  --md-callout-tip: #859900;
+  --md-callout-important: #6c71c4;
+  --md-callout-warning: #b58900;
+  --md-callout-caution: #dc322f;
 }
 
 [data-theme="sepia"] {
@@ -341,4 +376,9 @@
   --md-search-bg: #f4df9b;
   --md-search-active-bg: #b45309;
   --md-search-active-text: #ffffff;
+  --md-callout-note: #2b5f8f;
+  --md-callout-tip: #3a6b35;
+  --md-callout-important: #6c468f;
+  --md-callout-warning: #9a5b25;
+  --md-callout-caution: #9b2c2c;
 }

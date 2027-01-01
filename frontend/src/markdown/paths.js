@@ -250,6 +250,54 @@ export function resolveLocalDocumentPath(docFolder, rawHref) {
 }
 
 /**
+ * Parses an Obsidian/wiki-style link body (`Page`, `Page|Alias`,
+ * `Page#Heading`, `Page#Heading|Alias`, `#Heading|Alias`) into a display label
+ * and href compatible with Prevu's local document and anchor link handlers.
+ *
+ * @param {string} rawInner
+ * @returns {{ href: string, label: string, kind: "anchor" | "local" } | null}
+ */
+export function parseWikilink(rawInner) {
+  const inner = typeof rawInner === "string" ? rawInner.trim() : "";
+  if (!inner) {
+    return null;
+  }
+
+  const pipeIndex = inner.indexOf("|");
+  const rawTarget = (pipeIndex >= 0 ? inner.slice(0, pipeIndex) : inner).trim();
+  const rawAlias = pipeIndex >= 0 ? inner.slice(pipeIndex + 1).trim() : "";
+  if (!rawTarget) {
+    return null;
+  }
+
+  const hashIndex = rawTarget.indexOf("#");
+  const rawPage = (hashIndex >= 0 ? rawTarget.slice(0, hashIndex) : rawTarget).trim();
+  const rawHash = hashIndex >= 0 ? rawTarget.slice(hashIndex + 1).trim() : "";
+  const label = rawAlias || rawTarget;
+
+  if (!rawPage) {
+    if (!rawHash) {
+      return null;
+    }
+    const slug = slugifyHeading(rawHash, new Map());
+    return { href: `#${slug}`, label, kind: "anchor" };
+  }
+
+  // Reject scheme-like targets inside wikilinks.
+  if (SCHEME_RE.test(rawPage) && !WINDOWS_DRIVE_RE.test(rawPage)) {
+    return null;
+  }
+
+  const fileTarget = /\.(?:md|markdown)$/i.test(rawPage)
+    ? rawPage
+    : `${rawPage}.md`;
+  const href = rawHash
+    ? `${fileTarget}#${slugifyHeading(rawHash, new Map())}`
+    : fileTarget;
+  return { href, label, kind: "local" };
+}
+
+/**
  * Generates a stable, Unicode-friendly heading slug matching GitHub-style
  * anchor links (and deduplicating repeated headings in the same document).
  *

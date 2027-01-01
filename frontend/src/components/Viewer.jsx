@@ -7,10 +7,12 @@ import {
 } from "react";
 import { useSearch } from "../hooks/useSearch.js";
 import { enhanceCodeBlocks } from "../markdown/enhance/code.js";
+import { enhanceMathBlocks } from "../markdown/enhance/math.js";
+import { enhanceMermaidBlocks } from "../markdown/enhance/mermaid.js";
 import { resolveLocalDocumentPath } from "../markdown/paths.js";
 import { isSamePath, pathKey } from "../state/appReducer.js";
 import { useAppState } from "../state/AppState";
-import { resolveShikiTheme } from "../themes/registry.js";
+import { getTheme, resolveShikiTheme } from "../themes/registry.js";
 import SearchBar from "./SearchBar";
 import styles from "./Viewer.module.css";
 
@@ -94,6 +96,10 @@ function Viewer() {
     settings.codeTheme,
     prefersDark,
   );
+  const themeDef = getTheme(settings.theme);
+  const isDarkAppearance =
+    themeDef.appearance === "dark" ||
+    (themeDef.appearance === "system" && prefersDark);
 
   const searchRefreshToken = `${document?.path ?? ""}::${rendered?.html?.length ?? 0}::${enhancedVersion}`;
   const {
@@ -190,14 +196,23 @@ function Viewer() {
     }
     let cancelled = false;
     syncActiveHeading();
-    enhanceCodeBlocks(markdownRef.current, {
-      shikiTheme,
-      isCancelled: () => cancelled,
-    }).then((didHighlight) => {
+    Promise.all([
+      enhanceCodeBlocks(markdownRef.current, {
+        shikiTheme,
+        isCancelled: () => cancelled,
+      }),
+      enhanceMathBlocks(markdownRef.current, {
+        isCancelled: () => cancelled,
+      }),
+      enhanceMermaidBlocks(markdownRef.current, {
+        dark: isDarkAppearance,
+        isCancelled: () => cancelled,
+      }),
+    ]).then(([didCode, didMath, didMermaid]) => {
       if (cancelled) {
         return;
       }
-      if (didHighlight) {
+      if (didCode || didMath || didMermaid) {
         setEnhancedVersion((v) => v + 1);
         if (targetScrollRef.current !== null && viewerRef.current) {
           viewerRef.current.scrollTop = targetScrollRef.current;
@@ -207,7 +222,7 @@ function Viewer() {
     return () => {
       cancelled = true;
     };
-  }, [rendered, shikiTheme, syncActiveHeading]);
+  }, [rendered, shikiTheme, isDarkAppearance, syncActiveHeading]);
 
   const handleLinkClick = useCallback(
     (event) => {

@@ -5,16 +5,26 @@ It opens files, shows them beautifully and refreshes when they change. It never 
 
 Built with **Go + Wails v3** on the backend and **React + Vite (JavaScript)** on the frontend.
 
-> **Status: Phase 6 — search, outline, navigation, links, zoom, and shortcuts.**
+> **Status: Phase 7 — KaTeX math, Mermaid diagrams, callouts, wikilinks, and shortcuts reference.**
 > You can open Markdown files, browse allowed folders, reopen recent files, drop a file on
-> the window, view formatted Markdown with lazy-loaded Shiki code highlighting, switch
-> across 8 built-in themes, customize preferences, refresh live on file edits, search
-> inside documents, jump via the outline panel, navigate Back/Forward, and follow links
-> safely with keyboard shortcuts. KaTeX math, Mermaid diagrams, callouts, and wikilinks
-> arrive in Phase 7 (see [PLAN.md](PLAN.md)).
+> the window, view formatted Markdown with lazy-loaded Shiki code highlighting, KaTeX math,
+> Mermaid diagrams, callouts, and wikilinks, switch across 8 built-in themes, customize
+> preferences (with an in-app Keyboard Shortcuts reference), refresh live on file edits,
+> search inside documents, jump via the outline panel, and navigate Back/Forward safely.
+> Final tests, performance measurements, and installers arrive in Phase 8 (see
+> [PLAN.md](PLAN.md)).
 
-## What works in Phase 6
+## What works in Phase 7
 
+- **Lazy KaTeX math & Mermaid diagrams:** Inline (`$...$`) and block (`$$...$$`) math renders
+  with `katex` (`trust: false`), and ```` ```mermaid ```` blocks render with `mermaid`
+  (`securityLevel: "strict"`). Both load only when a document contains them, and invalid
+  expressions or diagrams show an isolated error box without breaking the rest of the page.
+- **Callouts & wikilinks:** GitHub/Obsidian callouts (`NOTE`, `TIP`, `IMPORTANT`, `WARNING`,
+  `CAUTION`) and `[[Page]]` / `[[Page|Alias]]` / `[[Page#Heading]]` wikilinks opened safely
+  through Go's allow-list checks.
+- **Shortcuts reference:** Settings includes a **Keyboard Shortcuts** reference section
+  matching your platform (`Ctrl` / `Cmd`).
 - **Search:** `Ctrl/Cmd+F` searches inside the document using the CSS Custom Highlight API
   with an automatic `<mark>` fallback, match counts, `Enter` / `Shift+Enter` navigation, and
   `Esc` to close.
