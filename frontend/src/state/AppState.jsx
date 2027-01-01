@@ -3,10 +3,13 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useReducer,
   useRef,
 } from "react";
+import { renderMarkdown } from "../markdown/render.js";
 import * as backend from "../services/backend.js";
+import { THEMES } from "../themes/registry.js";
 import {
   appReducer,
   createInitialState,
@@ -26,10 +29,21 @@ export function AppStateProvider({ children }) {
   const [state, dispatch] = useReducer(appReducer, undefined, createInitialState);
   const openRequestRef = useRef(0);
   const saveRequestRef = useRef(0);
+  const scrollNonceRef = useRef(0);
   const inFlightLists = useRef(new Set());
   const settingsRef = useRef(state.settings);
   const currentDocPathRef = useRef("");
+  const historyRef = useRef({ items: state.history, index: state.historyIndex });
   const didAutoOpenRef = useRef(false);
+
+  const rendered = useMemo(() => {
+    if (!state.document) {
+      return null;
+    }
+    return renderMarkdown(state.document.content, {
+      docFolder: state.document.folder,
+    });
+  }, [state.document]);
 
   const refreshRecents = useCallback(async () => {
     try {
@@ -41,16 +55,31 @@ export function AppStateProvider({ children }) {
   }, []);
 
   const openDocument = useCallback(
-    async (rawPath) => {
+    async (rawPath, options = {}) => {
       const path = typeof rawPath === "string" ? rawPath : "";
       if (!path) {
         return;
       }
+      const hash = typeof options.hash === "string" ? options.hash.trim() : "";
+      const historyIndex =
+        typeof options.historyIndex === "number"
+          ? options.historyIndex
+          : undefined;
+
       const requestId = ++openRequestRef.current;
       dispatch({ type: "document/openStarted", requestId });
       try {
         const document = await backend.readDocument(path);
-        dispatch({ type: "document/opened", requestId, document });
+        const scrollRequest = hash
+          ? { id: hash, nonce: ++scrollNonceRef.current }
+          : null;
+        dispatch({
+          type: "document/opened",
+          requestId,
+          document,
+          historyIndex,
+          scrollRequest,
+        });
       } catch (error) {
         dispatch({
           type: "document/openFailed",
@@ -108,6 +137,10 @@ export function AppStateProvider({ children }) {
     dispatch({ type: "error/cleared" });
   }, []);
 
+  const showError = useCallback((error) => {
+    dispatch({ type: "error/set", error: toErrorInfo(error) });
+  }, []);
+
   const updateSettings = useCallback(async (patch) => {
     if (!patch || typeof patch !== "object") {
       return;
@@ -143,6 +176,96 @@ export function AppStateProvider({ children }) {
 
   const toggleSettings = useCallback((open) => {
     dispatch({ type: "settings/toggled", open });
+  }, []);
+
+  const toggleSearch = useCallback((open) => {
+    dispatch({ type: "search/toggled", open });
+  }, []);
+
+  const setSearchQuery = useCallback((query) => {
+    dispatch({ type: "search/queryChanged", query });
+  }, []);
+
+  const goBack = useCallback(() => {
+    const { items, index } = historyRef.current;
+    if (index <= 0) {
+      return;
+    }
+    const targetIndex = index - 1;
+    openDocument(items[targetIndex], { historyIndex: targetIndex });
+  }, [openDocument]);
+
+  const goForward = useCallback(() => {
+    const { items, index } = historyRef.current;
+    if (index < 0 || index >= items.length - 1) {
+      return;
+    }
+    const targetIndex = index + 1;
+    openDocument(items[targetIndex], { historyIndex: targetIndex });
+  }, [openDocument]);
+
+  const jumpToHeading = useCallback((id) => {
+    if (!id) {
+      return;
+    }
+    dispatch({ type: "outline/activeChanged", id });
+    dispatch({
+      type: "scroll/requested",
+      id,
+      nonce: ++scrollNonceRef.current,
+    });
+  }, []);
+
+  const setActiveHeadingId = useCallback((id) => {
+    dispatch({ type: "outline/activeChanged", id });
+  }, []);
+
+  const requestExternalLink = useCallback((url) => {
+    if (!url) {
+      return;
+    }
+    dispatch({ type: "link/confirmRequested", url });
+  }, []);
+
+  const cancelExternalLink = useCallback(() => {
+    dispatch({ type: "link/confirmCleared" });
+  }, []);
+
+  const confirmExternalLink = useCallback(async () => {
+    const url = state.pendingExternalUrl;
+    dispatch({ type: "link/confirmCleared" });
+    if (!url) {
+      return;
+    }
+    try {
+      await backend.openExternalUrl(url);
+    } catch (error) {
+      dispatch({ type: "error/set", error: toErrorInfo(error) });
+    }
+  }, [state.pendingExternalUrl]);
+
+  const zoomIn = useCallback(() => {
+    updateSettings({ zoom: Math.min(200, settingsRef.current.zoom + 10) });
+  }, [updateSettings]);
+
+  const zoomOut = useCallback(() => {
+    updateSettings({ zoom: Math.max(50, settingsRef.current.zoom - 10) });
+  }, [updateSettings]);
+
+  const resetZoom = useCallback(() => {
+    updateSettings({ zoom: 100 });
+  }, [updateSettings]);
+
+  const cycleTheme = useCallback(() => {
+    const index = THEMES.findIndex((t) => t.id === settingsRef.current.theme);
+    const next = THEMES[(index + 1) % THEMES.length];
+    updateSettings({ theme: next.id });
+  }, [updateSettings]);
+
+  const toggleFullscreen = useCallback(() => {
+    backend.toggleFullscreen().catch((error) => {
+      dispatch({ type: "error/set", error: toErrorInfo(error) });
+    });
   }, []);
 
   const loadFolder = useCallback(async (path) => {
@@ -217,6 +340,10 @@ export function AppStateProvider({ children }) {
   useEffect(() => {
     currentDocPathRef.current = state.document?.path ?? "";
   }, [state.document?.path]);
+
+  useEffect(() => {
+    historyRef.current = { items: state.history, index: state.historyIndex };
+  }, [state.history, state.historyIndex]);
 
   // Watch the active document's parent folder when autoRefresh is enabled.
   useEffect(() => {
@@ -297,17 +424,39 @@ export function AppStateProvider({ children }) {
     });
   }, [openDocument]);
 
+  const canGoBack = state.historyIndex > 0;
+  const canGoForward =
+    state.historyIndex >= 0 && state.historyIndex < state.history.length - 1;
+
   const value = {
     ...state,
+    rendered,
+    canGoBack,
+    canGoForward,
     pickFile,
     pickFolder,
     openDocument,
     toggleFolder,
     retryFolder,
     dismissError,
+    showError,
     updateSettings,
     resetSettings,
     toggleSettings,
+    toggleSearch,
+    setSearchQuery,
+    goBack,
+    goForward,
+    jumpToHeading,
+    setActiveHeadingId,
+    requestExternalLink,
+    cancelExternalLink,
+    confirmExternalLink,
+    zoomIn,
+    zoomOut,
+    resetZoom,
+    cycleTheme,
+    toggleFullscreen,
   };
 
   return (

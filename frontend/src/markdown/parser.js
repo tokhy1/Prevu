@@ -87,7 +87,7 @@ function createMarkdownParser() {
         const inline = tokens[i + 1];
         const headingText = extractInlineText(inline);
         if (token.attrIndex("id") < 0) {
-          token.attrPush(["id", slugifyHeading(headingText, seenHeadings)]);
+          token.attrPush(["id", `user-content-${slugifyHeading(headingText, seenHeadings)}`]);
         }
       }
 

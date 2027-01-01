@@ -304,4 +304,69 @@ describe("appReducer", () => {
     expect(refreshed.fileStatus).toBeNull();
     expect(refreshed.document.content).toBe("# V2");
   });
+
+  it("tracks back/forward history, search state, link confirmation and active heading", () => {
+    let state = createInitialState();
+
+    state = appReducer(state, { type: "document/openStarted", requestId: 1 });
+    state = appReducer(state, {
+      type: "document/opened",
+      requestId: 1,
+      document: makeDocument({ path: "/docs/a.md", name: "a.md" }),
+    });
+    state = appReducer(state, { type: "document/openStarted", requestId: 2 });
+    state = appReducer(state, {
+      type: "document/opened",
+      requestId: 2,
+      document: makeDocument({ path: "/docs/b.md", name: "b.md" }),
+    });
+    // Opening the same document again does not add a duplicate history entry.
+    state = appReducer(state, { type: "document/openStarted", requestId: 3 });
+    state = appReducer(state, {
+      type: "document/opened",
+      requestId: 3,
+      document: makeDocument({ path: "/docs/b.md", name: "b.md" }),
+    });
+    expect(state.history).toEqual(["/docs/a.md", "/docs/b.md"]);
+    expect(state.historyIndex).toBe(1);
+
+    // Navigating back preserves forward stack until a new normal open happens.
+    state = appReducer(state, { type: "document/openStarted", requestId: 4 });
+    state = appReducer(state, {
+      type: "document/opened",
+      requestId: 4,
+      document: makeDocument({ path: "/docs/a.md", name: "a.md" }),
+      historyIndex: 0,
+    });
+    expect(state.history).toEqual(["/docs/a.md", "/docs/b.md"]);
+    expect(state.historyIndex).toBe(0);
+
+    state = appReducer(state, { type: "document/openStarted", requestId: 5 });
+    state = appReducer(state, {
+      type: "document/opened",
+      requestId: 5,
+      document: makeDocument({ path: "/docs/c.md", name: "c.md" }),
+    });
+    expect(state.history).toEqual(["/docs/a.md", "/docs/c.md"]);
+    expect(state.historyIndex).toBe(1);
+
+    state = appReducer(state, { type: "search/toggled", open: true });
+    state = appReducer(state, { type: "search/queryChanged", query: "hello" });
+    expect(state.searchOpen).toBe(true);
+    expect(state.searchQuery).toBe("hello");
+    state = appReducer(state, { type: "search/toggled", open: false });
+    expect(state.searchOpen).toBe(false);
+    expect(state.searchQuery).toBe("");
+
+    state = appReducer(state, {
+      type: "link/confirmRequested",
+      url: "https://example.com",
+    });
+    expect(state.pendingExternalUrl).toBe("https://example.com");
+    state = appReducer(state, { type: "link/confirmCleared" });
+    expect(state.pendingExternalUrl).toBeNull();
+
+    state = appReducer(state, { type: "outline/activeChanged", id: "intro" });
+    expect(state.activeHeadingId).toBe("intro");
+  });
 });

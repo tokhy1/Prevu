@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { onMock, documentsServiceMock, settingsServiceMock } = vi.hoisted(
+const { onMock, openUrlMock, toggleFullscreenMock, documentsServiceMock, settingsServiceMock } = vi.hoisted(
   () => ({
     onMock: vi.fn(),
+    openUrlMock: vi.fn(),
+    toggleFullscreenMock: vi.fn(),
     documentsServiceMock: {
       PickFile: vi.fn(),
       PickFolder: vi.fn(),
@@ -21,7 +23,9 @@ const { onMock, documentsServiceMock, settingsServiceMock } = vi.hoisted(
 );
 
 vi.mock("@wailsio/runtime", () => ({
+  Browser: { OpenURL: openUrlMock },
   Events: { On: onMock },
+  Window: { ToggleFullscreen: toggleFullscreenMock },
 }));
 
 vi.mock("../../bindings/prevu/internal/documents/index.js", () => ({
@@ -44,12 +48,14 @@ import {
   listDir,
   onFileChanged,
   onFileOpened,
+  openExternalUrl,
   pickFile,
   pickFolder,
   readDocument,
   recentFiles,
   resetSettings,
   saveSettings,
+  toggleFullscreen,
   unwatchFile,
   watchFile,
 } from "./backend.js";
@@ -68,6 +74,8 @@ class Entry {
 
 beforeEach(() => {
   onMock.mockReset();
+  openUrlMock.mockReset();
+  toggleFullscreenMock.mockReset();
   for (const fn of Object.values(documentsServiceMock)) {
     fn.mockReset();
   }
@@ -336,5 +344,33 @@ describe("live refresh watch and file-changed events", () => {
     listener({ data: { path: "/docs/a.md", kind: "other" } });
     listener({ data: null });
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("external links and window controls", () => {
+  it("opens only http, https, and mailto URLs in the OS browser", async () => {
+    openUrlMock.mockResolvedValue(undefined);
+
+    await expect(openExternalUrl("https://example.com")).resolves.toBeUndefined();
+    await expect(openExternalUrl("http://example.com/a")).resolves.toBeUndefined();
+    await expect(openExternalUrl("mailto:hi@example.com")).resolves.toBeUndefined();
+    expect(openUrlMock).toHaveBeenCalledTimes(3);
+
+    await expect(openExternalUrl("javascript:alert(1)")).rejects.toMatchObject({
+      code: "DENIED",
+    });
+    await expect(openExternalUrl("file:///C:/Windows/win.ini")).rejects.toMatchObject({
+      code: "DENIED",
+    });
+    await expect(openExternalUrl("")).rejects.toMatchObject({
+      code: "DENIED",
+    });
+    expect(openUrlMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("toggles window fullscreen via Wails runtime", async () => {
+    toggleFullscreenMock.mockResolvedValueOnce(undefined);
+    await expect(toggleFullscreen()).resolves.toBeUndefined();
+    expect(toggleFullscreenMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,9 +1,12 @@
 import {
+  ArrowLeft,
+  ArrowRight,
   FileText,
   FolderOpen,
   ListTree,
   Palette,
   PanelLeft,
+  Search,
   Settings as SettingsIcon,
 } from "lucide-react";
 import { useAppState } from "../state/AppState";
@@ -11,17 +14,23 @@ import { THEMES } from "../themes/registry.js";
 import styles from "./Toolbar.module.css";
 
 /**
- * Top toolbar: sidebar/outline toggles, open actions, theme switcher, and
- * settings trigger.
+ * Top toolbar: sidebar/outline toggles, back/forward history, open actions,
+ * search trigger, theme switcher, and settings trigger.
  */
 function Toolbar() {
   const {
     pickFile,
     pickFolder,
+    canGoBack,
+    canGoForward,
+    goBack,
+    goForward,
     settings,
     settingsOpen,
+    searchOpen,
     updateSettings,
     toggleSettings,
+    toggleSearch,
   } = useAppState();
 
   return (
@@ -38,6 +47,28 @@ function Toolbar() {
       >
         <PanelLeft size={16} aria-hidden="true" />
       </button>
+      <div className={styles.navGroup}>
+        <button
+          type="button"
+          className={styles.iconButton}
+          aria-label="Back"
+          title="Back"
+          disabled={!canGoBack}
+          onClick={goBack}
+        >
+          <ArrowLeft size={15} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className={styles.iconButton}
+          aria-label="Forward"
+          title="Forward"
+          disabled={!canGoForward}
+          onClick={goForward}
+        >
+          <ArrowRight size={15} aria-hidden="true" />
+        </button>
+      </div>
       <span className={styles.brand}>Prevu</span>
       <span className={styles.badge}>Read-only</span>
       <div className={styles.actions}>
@@ -60,6 +91,19 @@ function Toolbar() {
         >
           <FolderOpen size={15} aria-hidden="true" />
           Open folder
+        </button>
+
+        <button
+          type="button"
+          className={styles.iconButton}
+          aria-label="Search"
+          aria-pressed={searchOpen}
+          title="Search"
+          onClick={() => {
+            toggleSearch();
+          }}
+        >
+          <Search size={15} aria-hidden="true" />
         </button>
 
         <label className={styles.themePicker} title="Theme">

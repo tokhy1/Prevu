@@ -29,6 +29,13 @@ import { DEFAULT_SETTINGS, normalizeSettings } from "./settings.js";
  * @property {boolean} recentsLoaded
  * @property {FileError | null} recentsError
  * @property {number} openRequest        Latest document read request id.
+ * @property {string[]} history          Opened document paths for Back/Forward.
+ * @property {number} historyIndex
+ * @property {boolean} searchOpen
+ * @property {string} searchQuery
+ * @property {string | null} pendingExternalUrl
+ * @property {string} activeHeadingId
+ * @property {{ id: string, nonce: number } | null} scrollRequest
  * @property {AppSettings} settings
  * @property {boolean} settingsLoaded
  * @property {boolean} settingsOpen
@@ -36,6 +43,7 @@ import { DEFAULT_SETTINGS, normalizeSettings } from "./settings.js";
 
 const FALLBACK_MESSAGE = "Something went wrong.";
 const MAX_RECENTS = 10;
+const MAX_HISTORY = 50;
 
 /**
  * Converts any thrown value into the plain error shape the UI renders.
@@ -231,6 +239,13 @@ export function createInitialState() {
     recentsLoaded: false,
     recentsError: null,
     openRequest: 0,
+    history: [],
+    historyIndex: -1,
+    searchOpen: false,
+    searchQuery: "",
+    pendingExternalUrl: null,
+    activeHeadingId: "",
+    scrollRequest: null,
     settings: { ...DEFAULT_SETTINGS },
     settingsLoaded: false,
     settingsOpen: false,
@@ -257,6 +272,27 @@ export function appReducer(state, action) {
         return state;
       }
       const revealed = revealFolder(state, action.document.folder);
+      let history = state.history;
+      let historyIndex = state.historyIndex;
+
+      if (typeof action.historyIndex === "number") {
+        historyIndex = Math.max(
+          0,
+          Math.min(history.length - 1, action.historyIndex),
+        );
+      } else {
+        const current = historyIndex >= 0 ? history[historyIndex] : "";
+        if (!current || !isSamePath(current, action.document.path)) {
+          const next = history.slice(0, historyIndex + 1);
+          next.push(action.document.path);
+          if (next.length > MAX_HISTORY) {
+            next.shift();
+          }
+          history = next;
+          historyIndex = next.length - 1;
+        }
+      }
+
       return {
         ...state,
         document: action.document,
@@ -265,6 +301,10 @@ export function appReducer(state, action) {
         error: null,
         folders: revealed.folders,
         expanded: revealed.expanded,
+        history,
+        historyIndex,
+        activeHeadingId: "",
+        scrollRequest: action.scrollRequest ?? null,
       };
     }
 
@@ -410,6 +450,47 @@ export function appReducer(state, action) {
         ...state,
         settingsOpen:
           typeof action.open === "boolean" ? action.open : !state.settingsOpen,
+      };
+
+    case "search/toggled": {
+      const open =
+        typeof action.open === "boolean" ? action.open : !state.searchOpen;
+      return {
+        ...state,
+        searchOpen: open,
+        searchQuery: open ? state.searchQuery : "",
+      };
+    }
+
+    case "search/queryChanged":
+      return {
+        ...state,
+        searchQuery: typeof action.query === "string" ? action.query : "",
+      };
+
+    case "link/confirmRequested":
+      return {
+        ...state,
+        pendingExternalUrl:
+          typeof action.url === "string" && action.url ? action.url : null,
+      };
+
+    case "link/confirmCleared":
+      return state.pendingExternalUrl === null
+        ? state
+        : { ...state, pendingExternalUrl: null };
+
+    case "outline/activeChanged":
+      return state.activeHeadingId === action.id
+        ? state
+        : { ...state, activeHeadingId: action.id || "" };
+
+    case "scroll/requested":
+      return {
+        ...state,
+        scrollRequest: action.id
+          ? { id: action.id, nonce: action.nonce }
+          : null,
       };
 
     default:
