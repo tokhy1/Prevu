@@ -30,6 +30,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.removed {
+  color: var(--app-danger-text);
+  font-weight: 600;
+}
+
 .readOnly {
   flex: none;
 }

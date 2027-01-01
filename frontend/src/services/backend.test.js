@@ -9,6 +9,8 @@ const { onMock, documentsServiceMock, settingsServiceMock } = vi.hoisted(
       ReadDocument: vi.fn(),
       ListDir: vi.fn(),
       RecentFiles: vi.fn(),
+      Watch: vi.fn(),
+      Unwatch: vi.fn(),
     },
     settingsServiceMock: {
       GetSettings: vi.fn(),
@@ -31,6 +33,7 @@ vi.mock("../../bindings/prevu/internal/settings/index.js", () => ({
 }));
 
 vi.mock("../../bindings/events/index.js", () => ({
+  FileChanged: "file-changed",
   FileOpened: "file-opened",
 }));
 
@@ -39,6 +42,7 @@ import {
   ERROR_CODES,
   getSettings,
   listDir,
+  onFileChanged,
   onFileOpened,
   pickFile,
   pickFolder,
@@ -46,6 +50,8 @@ import {
   recentFiles,
   resetSettings,
   saveSettings,
+  unwatchFile,
+  watchFile,
 } from "./backend.js";
 
 class Document {
@@ -281,5 +287,54 @@ describe("file-opened events", () => {
     expect(typeof off).toBe("function");
     expect(onMock).not.toHaveBeenCalled();
     expect(() => off()).not.toThrow();
+  });
+});
+
+describe("live refresh watch and file-changed events", () => {
+  it("starts and stops watching via Go service bindings", async () => {
+    documentsServiceMock.Watch.mockResolvedValueOnce(undefined);
+    documentsServiceMock.Unwatch.mockResolvedValueOnce(undefined);
+
+    await expect(watchFile("/docs/a.md")).resolves.toBeUndefined();
+    expect(documentsServiceMock.Watch).toHaveBeenCalledWith("/docs/a.md");
+
+    await expect(unwatchFile()).resolves.toBeUndefined();
+    expect(documentsServiceMock.Unwatch).toHaveBeenCalledTimes(1);
+
+    documentsServiceMock.Watch.mockRejectedValueOnce({
+      cause: { code: "DENIED", message: "Not allowed." },
+    });
+    await expect(watchFile("/secret/a.md")).rejects.toMatchObject({
+      code: "DENIED",
+      message: "Not allowed.",
+    });
+  });
+
+  it("subscribes to file-changed and forwards modified/removed events", () => {
+    const unsubscribe = vi.fn();
+    onMock.mockReturnValue(unsubscribe);
+    const handler = vi.fn();
+
+    const off = onFileChanged(handler);
+    expect(off).toBe(unsubscribe);
+    expect(onMock).toHaveBeenCalledWith("file-changed", expect.any(Function));
+
+    const listener = onMock.mock.calls[0][1];
+    listener({ data: { path: "/docs/a.md", kind: "modified" } });
+    expect(handler).toHaveBeenLastCalledWith({
+      path: "/docs/a.md",
+      kind: "modified",
+    });
+
+    listener({ data: { path: "/docs/a.md", kind: "removed" } });
+    expect(handler).toHaveBeenLastCalledWith({
+      path: "/docs/a.md",
+      kind: "removed",
+    });
+
+    handler.mockClear();
+    listener({ data: { path: "/docs/a.md", kind: "other" } });
+    listener({ data: null });
+    expect(handler).not.toHaveBeenCalled();
   });
 });

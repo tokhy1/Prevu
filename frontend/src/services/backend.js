@@ -1,5 +1,8 @@
 import { Events } from "@wailsio/runtime";
-import { FileOpened as FileOpenedEvent } from "../../bindings/events/index.js";
+import {
+  FileChanged as FileChangedEvent,
+  FileOpened as FileOpenedEvent,
+} from "../../bindings/events/index.js";
 import { Service as DocumentsService } from "../../bindings/prevu/internal/documents/index.js";
 import { Service as SettingsService } from "../../bindings/prevu/internal/settings/index.js";
 
@@ -62,6 +65,12 @@ export class BackendError extends Error {
  * @typedef {Object} FileOpenedPayload
  * @property {string} [path]
  * @property {{ code: string, message: string }} [error]
+ */
+
+/**
+ * @typedef {Object} FileChangedPayload
+ * @property {string} path
+ * @property {"modified" | "removed"} kind
  */
 
 /**
@@ -244,6 +253,29 @@ export function recentFiles() {
 }
 
 /**
+ * Starts watching path (and its parent folder) for live refresh.
+ * @param {string} path
+ * @returns {Promise<void>}
+ */
+export function watchFile(path) {
+  return call(
+    () => DocumentsService.Watch(asString(path)),
+    () => undefined,
+  );
+}
+
+/**
+ * Stops watching the currently watched document.
+ * @returns {Promise<void>}
+ */
+export function unwatchFile() {
+  return call(
+    () => DocumentsService.Unwatch(),
+    () => undefined,
+  );
+}
+
+/**
  * Loads saved user preferences from Go.
  * @returns {Promise<AppSettings>}
  */
@@ -301,6 +333,25 @@ export function onFileOpened(handler) {
     const path = asString(data.path);
     if (path) {
       handler({ path });
+    }
+  });
+}
+
+/**
+ * Subscribes to live-refresh change events for the currently watched file.
+ * @param {(payload: FileChangedPayload) => void} handler
+ * @returns {() => void} unsubscribe function
+ */
+export function onFileChanged(handler) {
+  if (typeof handler !== "function") {
+    return () => {};
+  }
+  return Events.On(FileChangedEvent, (event) => {
+    const data = event?.data ?? {};
+    const path = asString(data.path);
+    const kind = data.kind === "removed" ? "removed" : data.kind === "modified" ? "modified" : "";
+    if (path && kind) {
+      handler({ path, kind });
     }
   });
 }

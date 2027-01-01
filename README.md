@@ -5,15 +5,20 @@ It opens files, shows them beautifully and refreshes when they change. It never 
 
 Built with **Go + Wails v3** on the backend and **React + Vite (JavaScript)** on the frontend.
 
-> **Status: Phase 4 — themes, settings, and syntax highlighting.**
+> **Status: Phase 5 — live refresh.**
 > You can open Markdown files, browse allowed folders, reopen recent files, drop a file on
 > the window, view formatted Markdown with lazy-loaded Shiki code highlighting, switch
-> across 8 built-in themes, and customize typography and workspace preferences that survive
-> restarts. Live refresh, search, outline navigation, and diagrams arrive in the next phases
-> (see [PLAN.md](PLAN.md)).
+> across 8 built-in themes, customize preferences, and automatically refresh the active
+> document when editors save, replace, rename, or delete it. Search, outline navigation,
+> and diagrams arrive in the next phases (see [PLAN.md](PLAN.md)).
 
-## What works in Phase 4
+## What works in Phase 5
 
+- **Live refresh (`fsnotify`):** Watches the active document's parent folder (one document
+  at a time, ~200 ms debounce) so both in-place saves and atomic replace-style editor saves
+  refresh automatically while preserving your scroll position. If the file is deleted or
+  renamed away, Prevu keeps the last loaded content visible and shows a `"File removed"`
+  notice until the file returns.
 - **8 Themes & instant switching:** `System`, `GitHub Light`, `GitHub Dark`, `Nord`,
   `Dracula`, `Tokyo Night`, `Solarized Light`, and `Sepia`, switched from the toolbar or
   Settings dialog via CSS variables in `frontend/src/themes/themes.css`.
@@ -80,7 +85,7 @@ wails3 build
 .
 ├─ main.go                  app and window setup (wires everything together)
 ├─ internal/
-│  ├─ documents/            document service, access check, image handler, state file, drop handling
+│  ├─ documents/            document service, access check, image handler, watcher, state file, drop handling
 │  └─ settings/             settings service and atomic JSON persistence
 ├─ frontend/                React + Vite frontend
 │  ├─ src/components/       Toolbar, Sidebar, FolderTree, Viewer, Outline, StatusBar, Settings, ...

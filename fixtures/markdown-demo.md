@@ -25,7 +25,7 @@ footnote[^1].
 - [x] Headings, paragraphs, lists, and blockquotes
 - [x] Tables with alignment, footnotes, and frontmatter
 - [x] Safe `<details>` blocks and local images
-- [ ] Live refresh (Phase 5)
+- [x] Live refresh (Phase 5)
 
 ## Tables
 

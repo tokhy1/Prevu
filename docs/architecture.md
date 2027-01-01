@@ -10,23 +10,28 @@ Prevu is a desktop app with two halves:
 ```
 React (WebView)                       Go (Wails services)
   components, hooks, state   ──bindings──▶  DocumentService ──▶ access check ──▶ your files
-  markdown pipeline                         Watcher (fsnotify)        [Phase 5]
-                                            SettingsService ──▶ settings.json  [Phase 4]
+  markdown pipeline                         Watcher (fsnotify)
+                                            SettingsService ──▶ settings.json
   file-changed / file-opened  ◀─events────  Watcher / app
 ```
 
-## Current state (Phase 4)
+## Current state (Phase 5)
 
 - `main.go` creates the Wails application with the embedded `frontend/dist` assets, wires the
   local image middleware (`documents.NewImageHandler`), opens one window titled "Prevu" with
   `EnableFileDrop`, and registers both `internal/documents.Service` and
   `internal/settings.Service`. It also wires the native dialogs (`wailsPicker`), the
-  `file-opened` event and the `WindowFilesDropped` listener.
-- `internal/documents/` handles file access, dialogs, directory listing, local image serving
-  and `documents.json` state:
+  `file-opened` and `file-changed` events, and the `WindowFilesDropped` listener.
+- `internal/documents/` handles file access, dialogs, directory listing, local image serving,
+  live-refresh watching, and `documents.json` state:
   - `access.go` — canonical paths (`filepath.Abs` + `filepath.EvalSymlinks`), the folder
     allow-list and containment checks with `filepath.Rel`.
-  - `service.go` — the five bound methods and the lazy `ListDir`.
+  - `service.go` — the seven bound methods (`PickFile`, `PickFolder`, `ReadDocument`,
+    `ListDir`, `RecentFiles`, `Watch`, `Unwatch`) plus `ServiceShutdown` to stop active
+    watchers on app exit.
+  - `watcher.go` — `fsnotify` watcher on the active file's parent folder (~200 ms debounce),
+    handling in-place writes, atomic replace-style saves, deletes, and renames, emitting
+    `file-changed` (`{ path, kind: "modified" | "removed" }`).
   - `images.go` — `NewImageHandler`, serving local images on `/_prevu/image` after running
     `Access.CheckFile`, extension/header checks, `nosniff`, and a sandbox CSP header.
   - `store.go` — `Prevu/documents.json` in the OS user config folder (atomic temp + rename,
@@ -56,8 +61,9 @@ React (WebView)                       Go (Wails services)
 
 ### Bound methods (`documents.Service`)
 
-Only these five exported methods are bound; everything else in the package is unexported or
-takes the service as an argument (like `AcceptDrop`).
+Only these seven exported methods are bound (`ServiceShutdown` is an internal Wails
+lifecycle hook, and everything else in the package is unexported or takes the service as an
+argument like `AcceptDrop` and `AttachFileChangedEmitter`).
 
 | Method | Behaviour |
 |---|---|
@@ -66,6 +72,8 @@ takes the service as an argument (like `AcceptDrop`).
 | `ReadDocument(path)` | Access check, Markdown check, 5 MiB limit, UTF-8 check, strips a UTF-8 BOM, returns the document, records it in recents. |
 | `ListDir(path)` | Access check, one level only, folders first then files (case-insensitive by name); skips hidden entries, non-Markdown files and symlinks escaping the allow-list. |
 | `RecentFiles()` | Most recent first (max 10), drops files that no longer exist or are no longer allowed and saves the pruned list. |
+| `Watch(path)` | Access check, Markdown check, replaces any previous watcher, watches the parent folder with a ~200 ms debounce. |
+| `Unwatch()` | Stops the active watcher goroutine and timer, if any. |
 
 `ListDir` entries carry `{ name, path, isDir }`. For symlinks that stay inside an allowed
 folder, `path` is the resolved target. `ReadDocument` returns
@@ -106,20 +114,19 @@ Opening a file adds its folder as a root when no existing root already covers it
 the folders leading to the file. Path comparisons in JavaScript normalize separators and are
 case-insensitive for Windows-style paths; Go remains the authority for access checks.
 
-### Viewer
+### Viewer & live refresh
 
 The viewer renders the document through `frontend/src/markdown/render.js` (`markdown-it`
-plus `DOMPurify`), renders extracted frontmatter as React text nodes, announces blocked
-remote images, and intercepts link clicks so the WebView never navigates away from the app.
+plus `DOMPurify`), enhances code blocks lazily with Shiki, renders extracted frontmatter as
+React text nodes, announces blocked remote images, preserves scroll position across live
+refreshes (and across file switches when `restoreScroll` is enabled), keeps the last copy
+visible with a `"File removed"` notice if the file disappears, and intercepts link clicks so
+the WebView never navigates away from the app.
 
-## Planned backend (added with each phase)
+## Events
 
-| Piece | Where | Phase |
-|---|---|---|
-| Watcher: one document at a time, watches the parent folder, ~200 ms debounce | `internal/documents/watcher.go` | 5 |
-
-Events: `file-changed` (`{ path, kind: "modified" | "removed" }`, Phase 5) and `file-opened`
-(a file was dropped on the window, Phase 2).
+Events: `file-changed` (`{ path, kind: "modified" | "removed" }`) and `file-opened`
+(a file was dropped on the window).
 
 ## Frontend layers
 

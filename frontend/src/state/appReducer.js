@@ -19,6 +19,7 @@ import { DEFAULT_SETTINGS, normalizeSettings } from "./settings.js";
  *
  * @typedef {Object} AppState
  * @property {DocumentData | null} document
+ * @property {"removed" | null} fileStatus
  * @property {boolean} loadingDocument
  * @property {FileError | null} error
  * @property {string[]} folders          Root folders shown in the sidebar.
@@ -220,6 +221,7 @@ export function folderDisplayName(path) {
 export function createInitialState() {
   return {
     document: null,
+    fileStatus: null,
     loadingDocument: false,
     error: null,
     folders: [],
@@ -258,11 +260,36 @@ export function appReducer(state, action) {
       return {
         ...state,
         document: action.document,
+        fileStatus: null,
         loadingDocument: false,
         error: null,
         folders: revealed.folders,
         expanded: revealed.expanded,
       };
+    }
+
+    case "document/refreshed": {
+      if (!state.document || !isSamePath(state.document.path, action.document.path)) {
+        return state;
+      }
+      return {
+        ...state,
+        document: action.document,
+        fileStatus: null,
+        error: null,
+      };
+    }
+
+    case "document/removed": {
+      if (!state.document) {
+        return state;
+      }
+      if (action.path && !isSamePath(state.document.path, action.path)) {
+        return state;
+      }
+      return state.fileStatus === "removed"
+        ? state
+        : { ...state, fileStatus: "removed" };
     }
 
     case "document/openFailed":

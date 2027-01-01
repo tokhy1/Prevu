@@ -272,4 +272,36 @@ describe("appReducer", () => {
     expect(cleared.error).toBeNull();
     expect(appReducer(cleared, { type: "error/cleared" })).toBe(cleared);
   });
+
+  it("handles live refresh updates and file removal state", () => {
+    let state = createInitialState();
+    state = appReducer(state, { type: "document/openStarted", requestId: 1 });
+    state = appReducer(state, {
+      type: "document/opened",
+      requestId: 1,
+      document: makeDocument({ content: "# V1" }),
+    });
+    expect(state.fileStatus).toBeNull();
+
+    // Events for another file do not alter the open document.
+    const untouched = appReducer(state, {
+      type: "document/removed",
+      path: "/docs/other.md",
+    });
+    expect(untouched).toBe(state);
+
+    const removed = appReducer(state, {
+      type: "document/removed",
+      path: "/docs/guide.md",
+    });
+    expect(removed.fileStatus).toBe("removed");
+    expect(removed.document.content).toBe("# V1");
+
+    const refreshed = appReducer(removed, {
+      type: "document/refreshed",
+      document: makeDocument({ content: "# V2" }),
+    });
+    expect(refreshed.fileStatus).toBeNull();
+    expect(refreshed.document.content).toBe("# V2");
+  });
 });

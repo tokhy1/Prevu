@@ -82,6 +82,17 @@
   font-size: 13px;
 }
 
+.removedNotice {
+  margin: 0 0 20px;
+  padding: 8px 12px;
+  border: 1px solid var(--app-danger-border);
+  border-radius: 6px;
+  background: var(--app-danger-bg);
+  color: var(--app-danger-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
 .markdown {
   font-family: var(--md-font-family);
   font-size: var(--md-font-size);
