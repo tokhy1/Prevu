@@ -10,6 +10,7 @@ import * as backend from "../services/backend.js";
 import {
   appReducer,
   createInitialState,
+  isSamePath,
   pathKey,
   toErrorInfo,
 } from "./appReducer.js";
@@ -27,6 +28,7 @@ export function AppStateProvider({ children }) {
   const saveRequestRef = useRef(0);
   const inFlightLists = useRef(new Set());
   const settingsRef = useRef(state.settings);
+  const currentDocPathRef = useRef("");
   const didAutoOpenRef = useRef(false);
 
   const refreshRecents = useCallback(async () => {
@@ -206,11 +208,69 @@ export function AppStateProvider({ children }) {
     openDocument,
   ]);
 
-  // Keep ref in sync and apply theme/typography CSS variables when settings change.
+  // Keep refs in sync and apply theme/typography CSS variables when settings change.
   useEffect(() => {
     settingsRef.current = state.settings;
     applySettingsToDocument(state.settings);
   }, [state.settings]);
+
+  useEffect(() => {
+    currentDocPathRef.current = state.document?.path ?? "";
+  }, [state.document?.path]);
+
+  // Watch the active document's parent folder when autoRefresh is enabled.
+  useEffect(() => {
+    const docPath = state.document?.path;
+    if (!docPath || !state.settings.autoRefresh) {
+      backend.unwatchFile().catch(() => {});
+      return undefined;
+    }
+
+    let cancelled = false;
+    backend.watchFile(docPath).catch((error) => {
+      if (!cancelled) {
+        dispatch({ type: "error/set", error: toErrorInfo(error) });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      backend.unwatchFile().catch(() => {});
+    };
+  }, [state.document?.path, state.settings.autoRefresh]);
+
+  // React to live-refresh events from Go without clearing the visible document.
+  useEffect(() => {
+    return backend.onFileChanged(async (payload) => {
+      if (!payload || !payload.path) {
+        return;
+      }
+      const activePath = currentDocPathRef.current;
+      if (!activePath || !isSamePath(activePath, payload.path)) {
+        return;
+      }
+      if (payload.kind === "removed") {
+        dispatch({ type: "document/removed", path: payload.path });
+        return;
+      }
+      if (payload.kind === "modified") {
+        try {
+          const refreshed = await backend.readDocument(activePath);
+          if (!isSamePath(currentDocPathRef.current, refreshed.path)) {
+            return;
+          }
+          dispatch({ type: "document/refreshed", document: refreshed });
+        } catch (error) {
+          const info = toErrorInfo(error);
+          if (info.code === "NOT_FOUND" || info.code === "DENIED") {
+            dispatch({ type: "document/removed", path: activePath });
+            return;
+          }
+          dispatch({ type: "error/set", error: info });
+        }
+      }
+    });
+  }, []);
 
   // Fetch any expanded folder that has no listing yet.
   useEffect(() => {

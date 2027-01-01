@@ -12,6 +12,7 @@ export {
     Document,
     Entry,
     ErrorInfo,
+    FileChanged,
     FileOpened,
     Recent
 } from "./models.js";

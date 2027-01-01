@@ -18,6 +18,9 @@ vi.mock("./services/backend.js", () => ({
   listDir: vi.fn(),
   recentFiles: vi.fn(),
   onFileOpened: vi.fn(),
+  onFileChanged: vi.fn(),
+  watchFile: vi.fn(),
+  unwatchFile: vi.fn(),
   getSettings: vi.fn(),
   saveSettings: vi.fn(),
   resetSettings: vi.fn(),
@@ -46,15 +49,19 @@ function makeRecent(overrides = {}) {
 }
 
 let dropHandler;
+let changeHandler;
 
 beforeEach(() => {
   vi.clearAllMocks();
   dropHandler = null;
+  changeHandler = null;
   backend.pickFile.mockResolvedValue("");
   backend.pickFolder.mockResolvedValue("");
   backend.readDocument.mockReset();
   backend.listDir.mockReset().mockResolvedValue([]);
   backend.recentFiles.mockReset().mockResolvedValue([]);
+  backend.watchFile.mockReset().mockResolvedValue(undefined);
+  backend.unwatchFile.mockReset().mockResolvedValue(undefined);
   backend.getSettings.mockReset().mockResolvedValue({ ...DEFAULT_SETTINGS });
   backend.saveSettings.mockReset().mockImplementation(async (next) => ({
     ...DEFAULT_SETTINGS,
@@ -66,6 +73,14 @@ beforeEach(() => {
     return () => {
       if (dropHandler === handler) {
         dropHandler = null;
+      }
+    };
+  });
+  backend.onFileChanged.mockReset().mockImplementation((handler) => {
+    changeHandler = handler;
+    return () => {
+      if (changeHandler === handler) {
+        changeHandler = null;
       }
     };
   });
@@ -628,5 +643,98 @@ describe("Themes and settings", () => {
       within(article).getByRole("heading", { level: 1, name: "Guide" }),
     ).toBeInTheDocument();
     expect(backend.readDocument).toHaveBeenCalledWith("/docs/guide.md");
+  });
+});
+
+describe("Live refresh", () => {
+  it("watches the open document, preserves scroll on updates, and shows File removed when deleted", async () => {
+    backend.pickFile.mockResolvedValue("/docs/guide.md");
+    backend.readDocument
+      .mockResolvedValueOnce(makeDocument({ content: "# Version 1\n\nFirst" }))
+      .mockResolvedValueOnce(makeDocument({ content: "# Version 2\n\nSecond" }))
+      .mockResolvedValueOnce(makeDocument({ content: "# Version 3\n\nRestored" }));
+
+    render(<App />);
+    await screen.findByText("No recent files");
+
+    fireEvent.click(screen.getByRole("button", { name: "Open file" }));
+
+    const article = await screen.findByRole("article", { name: "guide.md" });
+    expect(
+      within(article).getByRole("heading", { level: 1, name: "Version 1" }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(backend.watchFile).toHaveBeenCalledWith("/docs/guide.md"),
+    );
+
+    const viewer = screen.getByRole("main", { name: "Document" });
+    viewer.scrollTop = 240;
+    fireEvent.scroll(viewer);
+
+    await act(async () => {
+      await changeHandler({ path: "/docs/guide.md", kind: "modified" });
+    });
+
+    expect(
+      await within(article).findByRole("heading", {
+        level: 1,
+        name: "Version 2",
+      }),
+    ).toBeInTheDocument();
+    expect(viewer.scrollTop).toBe(240);
+
+    act(() => {
+      changeHandler({ path: "/docs/guide.md", kind: "removed" });
+    });
+
+    expect(
+      await within(article).findByText(/File removed/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("File removed");
+    // Last loaded content stays visible while the file is gone.
+    expect(
+      within(article).getByRole("heading", { level: 1, name: "Version 2" }),
+    ).toBeInTheDocument();
+
+    // Recreating the file reloads it and clears the removed notice.
+    await act(async () => {
+      await changeHandler({ path: "/docs/guide.md", kind: "modified" });
+    });
+
+    expect(
+      await within(article).findByRole("heading", {
+        level: 1,
+        name: "Version 3",
+      }),
+    ).toBeInTheDocument();
+    expect(within(article).queryByText(/File removed/)).not.toBeInTheDocument();
+    expect(screen.getByRole("contentinfo")).not.toHaveTextContent(
+      "File removed",
+    );
+  });
+
+  it("stops watching when autoRefresh is disabled in settings", async () => {
+    backend.pickFile.mockResolvedValue("/docs/guide.md");
+    backend.readDocument.mockResolvedValue(makeDocument());
+
+    render(<App />);
+    await screen.findByText("No recent files");
+
+    fireEvent.click(screen.getByRole("button", { name: "Open file" }));
+    await screen.findByRole("article", { name: "guide.md" });
+    await waitFor(() =>
+      expect(backend.watchFile).toHaveBeenCalledWith("/docs/guide.md"),
+    );
+
+    backend.unwatchFile.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    fireEvent.click(
+      within(dialog).getByRole("checkbox", {
+        name: "Auto refresh when file changes",
+      }),
+    );
+
+    await waitFor(() => expect(backend.unwatchFile).toHaveBeenCalled());
   });
 });

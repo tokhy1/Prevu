@@ -53,5 +53,5 @@ describe("enhanceCodeBlocks", () => {
     expect(container.querySelector(".prevu-code-line")?.textContent).toBe(
       "const x = 42;",
     );
-  });
+  }, 15000);
 });

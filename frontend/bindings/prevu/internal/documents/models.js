@@ -181,6 +181,44 @@ export class ErrorInfo {
 }
 
 /**
+ * FileChanged is the payload of the "file-changed" event.
+ */
+export class FileChanged {
+    /**
+     * Creates a new FileChanged instance.
+     * @param {Partial<FileChanged>} [$$source = {}] - The source object to create the FileChanged.
+     */
+    constructor($$source = {}) {
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("kind" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["kind"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FileChanged instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {FileChanged}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new FileChanged(/** @type {Partial<FileChanged>} */($$parsedSource));
+    }
+}
+
+/**
  * FileOpened is the payload of the "file-opened" event emitted when a file is
  * dropped on the window. Exactly one of Path or Error is set.
  */

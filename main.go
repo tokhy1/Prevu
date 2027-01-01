@@ -19,8 +19,9 @@ import (
 var assets embed.FS
 
 func init() {
-	// Registering the event lets the binding generator emit its data shape.
+	// Registering events lets the binding generator emit their data shapes.
 	application.RegisterEvent[documents.FileOpened]("file-opened")
+	application.RegisterEvent[documents.FileChanged](documents.FileChangedEvent)
 }
 
 func main() {
@@ -64,6 +65,10 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
+	})
+
+	documents.AttachFileChangedEmitter(docs, func(changed documents.FileChanged) {
+		app.Event.Emit(documents.FileChangedEvent, changed)
 	})
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{

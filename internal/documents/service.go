@@ -58,15 +58,20 @@ type FileOpened struct {
 	Error *ErrorInfo `json:"error,omitempty"`
 }
 
-// Service is the document API exposed to the frontend. Only its five exported
-// methods are bound by Wails. Drop handling lives in AcceptDrop and is wired
-// in main.go so the WebView can never allow a path by itself.
+// Service is the document API exposed to the frontend. Only its seven exported
+// methods are bound by Wails (`ServiceShutdown` is an internal Wails lifecycle
+// hook). Drop handling lives in AcceptDrop and event wiring in
+// AttachFileChangedEmitter so the WebView can never allow a path by itself.
 type Service struct {
-	picker  Picker
-	access  *Access
-	store   *stateStore
-	mu      sync.Mutex
-	recents []recentFile
+	picker        Picker
+	access        *Access
+	store         *stateStore
+	mu            sync.Mutex
+	recents       []recentFile
+	watchMu       sync.Mutex
+	watcher       *documentWatcher
+	watchDebounce time.Duration
+	emit          func(FileChanged)
 }
 
 // NewService loads the persisted allow-list and recent files. statePath may be
@@ -83,10 +88,11 @@ func NewService(picker Picker, statePath string) *Service {
 	}
 
 	return &Service{
-		picker:  picker,
-		access:  access,
-		store:   store,
-		recents: normaliseRecents(state.RecentFiles),
+		picker:        picker,
+		access:        access,
+		store:         store,
+		recents:       normaliseRecents(state.RecentFiles),
+		watchDebounce: defaultWatchDebounce,
 	}
 }
 
@@ -299,6 +305,69 @@ func (s *Service) RecentFiles() []Recent {
 		s.persistLocked()
 	}
 	return result
+}
+
+// Watch starts watching the parent folder of path for modifications or removal.
+// Only one document is watched at a time; calling Watch replaces any previous
+// watcher.
+func (s *Service) Watch(path string) error {
+	real, err := s.access.CheckFile(path)
+	if err != nil {
+		return err
+	}
+	if !isMarkdown(real) {
+		return newError(CodeDenied, "Only Markdown files (.md, .markdown) can be opened.")
+	}
+
+	s.watchMu.Lock()
+	old := s.watcher
+	s.watcher = nil
+	emit := s.emit
+	debounce := s.watchDebounce
+	s.watchMu.Unlock()
+
+	if old != nil {
+		old.Stop()
+	}
+
+	next, err := startDocumentWatcher(real, debounce, s.access, emit)
+	if err != nil {
+		return err
+	}
+
+	s.watchMu.Lock()
+	prev := s.watcher
+	s.watcher = next
+	s.watchMu.Unlock()
+	if prev != nil {
+		prev.Stop()
+	}
+	return nil
+}
+
+// Unwatch stops watching the current document, if any.
+func (s *Service) Unwatch() {
+	s.watchMu.Lock()
+	old := s.watcher
+	s.watcher = nil
+	s.watchMu.Unlock()
+
+	if old != nil {
+		old.Stop()
+	}
+}
+
+// ServiceShutdown implements application.ServiceShutdown so Wails stops any
+// active file watcher goroutine and timer when the application exits.
+func (s *Service) ServiceShutdown() error {
+	s.Unwatch()
+	return nil
+}
+
+func (s *Service) setEmitter(emit func(FileChanged)) {
+	s.watchMu.Lock()
+	s.emit = emit
+	s.watchMu.Unlock()
 }
 
 func (s *Service) allowFolder(folder string) error {

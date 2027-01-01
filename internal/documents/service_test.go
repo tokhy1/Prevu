@@ -22,16 +22,26 @@ type stubPicker struct {
 func (p *stubPicker) PickFile() (string, error)   { return p.file, p.fileErr }
 func (p *stubPicker) PickFolder() (string, error) { return p.folder, p.folderErr }
 
-func TestServiceExposesOnlyFiveBoundMethods(t *testing.T) {
+func TestServiceExposesExpectedMethods(t *testing.T) {
 	serviceType := reflect.TypeOf(&Service{})
 	names := make([]string, 0, serviceType.NumMethod())
 	for i := 0; i < serviceType.NumMethod(); i++ {
 		names = append(names, serviceType.Method(i).Name)
 	}
 	sort.Strings(names)
-	want := []string{"ListDir", "PickFile", "PickFolder", "ReadDocument", "RecentFiles"}
+	// ServiceShutdown is an internal Wails lifecycle hook excluded from bindings.
+	want := []string{
+		"ListDir",
+		"PickFile",
+		"PickFolder",
+		"ReadDocument",
+		"RecentFiles",
+		"ServiceShutdown",
+		"Unwatch",
+		"Watch",
+	}
 	if !reflect.DeepEqual(names, want) {
-		t.Fatalf("bound methods = %v, want %v", names, want)
+		t.Fatalf("exported methods = %v, want %v", names, want)
 	}
 }
 
