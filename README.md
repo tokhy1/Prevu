@@ -5,37 +5,38 @@ It opens files, shows them beautifully and refreshes when they change. It never 
 
 Built with **Go + Wails v3** on the backend and **React + Vite (JavaScript)** on the frontend.
 
-> **Status: Phase 3 — Markdown rendering and typography.**
+> **Status: Phase 4 — themes, settings, and syntax highlighting.**
 > You can open Markdown files, browse allowed folders, reopen recent files, drop a file on
-> the window, and view formatted Markdown (headings, tables, task lists, footnotes,
-> frontmatter, code blocks, `<details>`, Arabic/RTL text, and local images) with unsafe HTML
-> stripped. Themes, live refresh, search, and diagrams arrive in the next phases (see
-> [PLAN.md](PLAN.md)).
+> the window, view formatted Markdown with lazy-loaded Shiki code highlighting, switch
+> across 8 built-in themes, and customize typography and workspace preferences that survive
+> restarts. Live refresh, search, outline navigation, and diagrams arrive in the next phases
+> (see [PLAN.md](PLAN.md)).
 
-## What works in Phase 3
+## What works in Phase 4
 
-- **Markdown pipeline (`markdown-it` + `DOMPurify`):** renders headings, lists, task lists,
+- **8 Themes & instant switching:** `System`, `GitHub Light`, `GitHub Dark`, `Nord`,
+  `Dracula`, `Tokyo Night`, `Solarized Light`, and `Sepia`, switched from the toolbar or
+  Settings dialog via CSS variables in `frontend/src/themes/themes.css`.
+- **Settings persistence:** Font (`sans`, `serif`, `mono`), font size, line height, document
+  width, code theme, code line numbers, code line wrap, sidebar/outline visibility, auto
+  refresh, restore scroll, open last file on startup, zoom, and **Reset to defaults** — saved
+  atomically to `Prevu/settings.json` in your OS config folder.
+- **Lazy Shiki syntax highlighting:** Code blocks highlight asynchronously with
+  `@shikijs/core` + `@shikijs/engine-javascript` only when code blocks are present.
+- **Markdown pipeline (`markdown-it` + `DOMPurify`):** Renders headings, lists, task lists,
   tables, footnotes, frontmatter properties, code blocks (`dir="ltr"`), and safe `<details>`
   blocks while removing `<script>`, `<iframe>`, `<form>`, `<style>`, and inline event handlers.
-- **Local images:** relative images inside allowed folders load safely through a Go handler
+- **Local images:** Relative images inside allowed folders load safely through a Go handler
   (`image/*` only, `X-Content-Type-Options: nosniff`, sandbox CSP). Remote images are blocked
   by default.
-- **Open file** picks one Markdown file (`.md`, `.markdown`) and allows its folder.
-- **Open folder** adds a folder to the sidebar tree. Folders load lazily, only when expanded,
-  and only show folders and Markdown files (hidden entries are skipped).
-- **Drag and drop** a Markdown file onto the window to open it. Go accepts the drop and
-  allows its folder; the UI only receives a `file-opened` event.
-- **Recent files** lists up to 10 files that still exist and are still allowed.
-- Arabic and other Unicode names and content work, with `dir="auto"` on text blocks so
-  right-to-left text reads correctly while code remains left-to-right.
-- Files larger than 5 MB and files that are not valid UTF-8 are refused with a clear message.
-- Every read (including local images) resolves the real path, including symlinks, and checks
-  it is inside a folder you picked or dropped. The UI cannot grant itself access to a path.
+- **Open file / Open folder / Drag and drop / Recent files:** Go handles dialogs, drops,
+  canonical path access checks, symlink containment, UTF-8/BOM handling, 5 MiB size limit,
+  and up to 10 recent files.
 
-Prevu keeps a small state file in the user's config folder (for example
-`%AppData%\Prevu\documents.json` on Windows, `~/Library/Application Support/Prevu/documents.json`
-on macOS and `~/.config/Prevu/documents.json` on Linux). It stores only the allowed folder
-paths and recent file paths, never document contents. Deleting it resets access and recents.
+Prevu keeps two small state files in your OS config folder (`%AppData%\Prevu\` on Windows,
+`~/Library/Application Support/Prevu/` on macOS, and `~/.config/Prevu/` on Linux):
+`documents.json` (allowed folders and recent files) and `settings.json` (preferences). It
+never writes document contents. Deleting them resets access, recents, and preferences.
 
 `fixtures/` has sample files to try: `welcome.md`, `markdown-demo.md`, `مرحبا.md`, and `empty.md`.
 
@@ -79,12 +80,13 @@ wails3 build
 .
 ├─ main.go                  app and window setup (wires everything together)
 ├─ internal/
-│  └─ documents/            document service, access check, state file, drop handling
+│  ├─ documents/            document service, access check, image handler, state file, drop handling
+│  └─ settings/             settings service and atomic JSON persistence
 ├─ frontend/                React + Vite frontend
-│  ├─ src/components/       Toolbar, Sidebar, FolderTree, Viewer, Outline, StatusBar, ...
-│  ├─ src/markdown/         markdown-it + DOMPurify pipeline (no React code)
-│  ├─ src/state/            appReducer + AppState (context, useReducer, async actions)
-│  ├─ src/themes/           theme tokens (the only place colours live)
+│  ├─ src/components/       Toolbar, Sidebar, FolderTree, Viewer, Outline, StatusBar, Settings, ...
+│  ├─ src/markdown/         markdown-it + DOMPurify pipeline and lazy Shiki enhancer (no React)
+│  ├─ src/state/            appReducer, AppState, and settings helpers
+│  ├─ src/themes/           theme tokens and registry (the only place colours live)
 │  ├─ src/styles/           global reset and layout tokens
 │  ├─ src/services/         backend.js — the only file that imports Wails
 │  └─ bindings/             generated, do not edit

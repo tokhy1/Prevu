@@ -18,7 +18,18 @@
   white-space: nowrap;
 }
 
+.meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.zoom {
+  font-variant-numeric: tabular-nums;
+}
+
 .readOnly {
   flex: none;
-  margin-left: auto;
 }

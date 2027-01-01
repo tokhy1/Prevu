@@ -15,14 +15,15 @@ React (WebView)                       Go (Wails services)
   file-changed / file-opened  ◀─events────  Watcher / app
 ```
 
-## Current state (Phase 3)
+## Current state (Phase 4)
 
 - `main.go` creates the Wails application with the embedded `frontend/dist` assets, wires the
   local image middleware (`documents.NewImageHandler`), opens one window titled "Prevu" with
-  `EnableFileDrop`, and registers `internal/documents.Service` with `documents.MarshalError`.
-  It also wires the native dialogs (`wailsPicker`), the `file-opened` event and the
-  `WindowFilesDropped` listener.
-- `internal/documents/` is the whole backend for this phase:
+  `EnableFileDrop`, and registers both `internal/documents.Service` and
+  `internal/settings.Service`. It also wires the native dialogs (`wailsPicker`), the
+  `file-opened` event and the `WindowFilesDropped` listener.
+- `internal/documents/` handles file access, dialogs, directory listing, local image serving
+  and `documents.json` state:
   - `access.go` — canonical paths (`filepath.Abs` + `filepath.EvalSymlinks`), the folder
     allow-list and containment checks with `filepath.Rel`.
   - `service.go` — the five bound methods and the lazy `ListDir`.
@@ -32,17 +33,24 @@ React (WebView)                       Go (Wails services)
     private permissions; missing or corrupt files are treated as empty state).
   - `errors.go` — typed errors with stable codes and JSON marshaling for Wails.
   - `drop.go` — `AcceptDrop`, called only from `main.go`, never bound to the WebView.
+- `internal/settings/` persists preferences in `Prevu/settings.json` with three bound
+  methods (`GetSettings`, `SaveSettings`, `ResetSettings`), schema normalization, and atomic
+  writes.
 - `frontend/src/services/backend.js` is the only file that imports `@wailsio/runtime` or
   `frontend/bindings/`. It normalizes Wails errors (`error.cause` is the JSON from
   `MarshalError`) into `BackendError { code, message }`.
 - `frontend/src/markdown/` renders Markdown without React (`frontmatter.js`, `paths.js`,
-  `parser.js`, `sanitize.js`, `render.js`), enforcing `dir="auto"` on text blocks, `dir="ltr"`
-  on code, remote image blocking, and strict DOMPurify sanitization. See
-  [markdown-support.md](markdown-support.md).
-- `frontend/src/state/` holds the React context + `useReducer` store and its async actions.
-- `frontend/src/components/` renders the toolbar with **Open file** / **Open folder**, an
-  error banner, a lazy folder tree, recent files, the sanitized Markdown viewer and the
-  status bar. Every colour comes from `frontend/src/themes/themes.css`.
+  `parser.js`, `sanitize.js`, `render.js`, `enhance/code.js`), enforcing `dir="auto"` on
+  text blocks, `dir="ltr"` on code, remote image blocking, strict DOMPurify sanitization,
+  and lazy-loaded Shiki code highlighting. See [markdown-support.md](markdown-support.md).
+- `frontend/src/themes/` holds all colours and theme definitions (`themes.css`,
+  `registry.js`) for all 8 themes. See [theme-system.md](theme-system.md).
+- `frontend/src/state/` holds `appReducer.js`, `settings.js`, and `AppState.jsx`
+  (context + `useReducer` + async document/settings actions).
+- `frontend/src/components/` renders the toolbar (open actions, sidebar/outline toggles,
+  theme selector, settings button), error banner, lazy folder tree, recent files, sanitized
+  Markdown viewer, settings modal, and status bar. Every colour comes from
+  `frontend/src/themes/themes.css`.
 - `build/config.yml` holds the product metadata (`com.prevu.desktop`, version `0.1.0`).
   `wails3 task common:update:build-assets` regenerates the packaging files under `build/`.
 
@@ -108,7 +116,6 @@ remote images, and intercepts link clicks so the WebView never navigates away fr
 
 | Piece | Where | Phase |
 |---|---|---|
-| Settings service: `GetSettings`, `SaveSettings`, `ResetSettings` | `internal/settings/service.go` | 4 |
 | Watcher: one document at a time, watches the parent folder, ~200 ms debounce | `internal/documents/watcher.go` | 5 |
 
 Events: `file-changed` (`{ path, kind: "modified" | "removed" }`, Phase 5) and `file-opened`

@@ -1,16 +1,44 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { enhanceCodeBlocks } from "../markdown/enhance/code.js";
 import { renderMarkdown } from "../markdown/render.js";
 import { useAppState } from "../state/AppState";
+import { resolveShikiTheme } from "../themes/registry.js";
 import styles from "./Viewer.module.css";
+
+function usePrefersDark() {
+  const [prefersDark, setPrefersDark] = useState(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return false;
+    }
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return undefined;
+    }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (event) => {
+      setPrefersDark(event.matches);
+    };
+    media.addEventListener("change", onChange);
+    return () => {
+      media.removeEventListener("change", onChange);
+    };
+  }, []);
+
+  return prefersDark;
+}
 
 /**
  * Document column. Renders Markdown through markdown-it + DOMPurify, enforces
- * `dir="auto"` on text blocks, keeps code left-to-right, and prevents direct
- * WebView navigation from document links.
+ * `dir="auto"` on text blocks, keeps code left-to-right, enhances code blocks
+ * lazily with Shiki, and prevents direct WebView navigation from document links.
  */
 function Viewer() {
-  const { document } = useAppState();
+  const { document, settings } = useAppState();
   const markdownRef = useRef(null);
+  const prefersDark = usePrefersDark();
 
   const rendered = useMemo(() => {
     if (!document) {
@@ -18,6 +46,26 @@ function Viewer() {
     }
     return renderMarkdown(document.content, { docFolder: document.folder });
   }, [document]);
+
+  const shikiTheme = resolveShikiTheme(
+    settings.theme,
+    settings.codeTheme,
+    prefersDark,
+  );
+
+  useEffect(() => {
+    if (!rendered || !markdownRef.current) {
+      return undefined;
+    }
+    let cancelled = false;
+    enhanceCodeBlocks(markdownRef.current, {
+      shikiTheme,
+      isCancelled: () => cancelled,
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [rendered, shikiTheme]);
 
   const handleLinkClick = useCallback((event) => {
     const target = event.target;
@@ -95,6 +143,8 @@ function Viewer() {
             <div
               ref={markdownRef}
               className={styles.markdown}
+              data-line-numbers={settings.lineNumbers ? "true" : undefined}
+              data-line-wrap={settings.lineWrap ? "true" : undefined}
               onClick={handleLinkClick}
               dangerouslySetInnerHTML={{ __html: rendered.html }}
             />

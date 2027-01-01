@@ -34,7 +34,7 @@
 
 .document {
   width: 100%;
-  max-width: 820px;
+  max-width: var(--md-max-width);
   margin: 0 auto;
   padding: 28px 40px 72px;
 }
@@ -83,8 +83,9 @@
 }
 
 .markdown {
-  font-size: 15px;
-  line-height: 1.7;
+  font-family: var(--md-font-family);
+  font-size: var(--md-font-size);
+  line-height: var(--md-line-height);
   overflow-wrap: break-word;
 }
 
@@ -223,10 +224,42 @@
 }
 
 .markdown pre code {
+  display: block;
   padding: 0;
   border-radius: 0;
   background: transparent;
   font-size: 0.87em;
+}
+
+.markdown[data-line-wrap="true"] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.markdown[data-line-wrap="true"] pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.markdown[data-line-numbers="true"] pre code {
+  counter-reset: code-line;
+}
+
+.markdown :global(.prevu-code-line) {
+  display: block;
+  min-height: 1.55em;
+}
+
+.markdown[data-line-numbers="true"] :global(.prevu-code-line)::before {
+  counter-increment: code-line;
+  content: counter(code-line);
+  display: inline-block;
+  width: 2.5em;
+  margin-right: 1em;
+  color: var(--md-muted);
+  text-align: right;
+  user-select: none;
+  opacity: 0.7;
 }
 
 .markdown table {

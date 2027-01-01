@@ -2,11 +2,10 @@ import { useAppState } from "../state/AppState";
 import styles from "./StatusBar.module.css";
 
 /**
- * Bottom bar: file name and read-only marker. Word count, reading time and
- * zoom arrive with their features.
+ * Bottom bar: file name, zoom level, and read-only marker.
  */
 function StatusBar() {
-  const { document, loadingDocument } = useAppState();
+  const { document, loadingDocument, settings } = useAppState();
 
   let label = "No file open";
   if (loadingDocument) {
@@ -20,7 +19,10 @@ function StatusBar() {
       <span className={styles.fileName} dir="auto" title={document?.path}>
         {label}
       </span>
-      <span className={styles.readOnly}>Read-only</span>
+      <span className={styles.meta}>
+        <span className={styles.zoom}>{settings.zoom}%</span>
+        <span className={styles.readOnly}>Read-only</span>
+      </span>
     </footer>
   );
 }

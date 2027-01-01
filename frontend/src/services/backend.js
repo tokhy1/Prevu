@@ -1,6 +1,7 @@
 import { Events } from "@wailsio/runtime";
 import { FileOpened as FileOpenedEvent } from "../../bindings/events/index.js";
-import { Service } from "../../bindings/prevu/internal/documents/index.js";
+import { Service as DocumentsService } from "../../bindings/prevu/internal/documents/index.js";
+import { Service as SettingsService } from "../../bindings/prevu/internal/settings/index.js";
 
 /**
  * Stable error codes returned by the Go document service.
@@ -61,6 +62,25 @@ export class BackendError extends Error {
  * @typedef {Object} FileOpenedPayload
  * @property {string} [path]
  * @property {{ code: string, message: string }} [error]
+ */
+
+/**
+ * @typedef {Object} AppSettings
+ * @property {number} version
+ * @property {string} theme
+ * @property {string} font
+ * @property {number} fontSize
+ * @property {number} lineHeight
+ * @property {string} docWidth
+ * @property {string} codeTheme
+ * @property {boolean} lineNumbers
+ * @property {boolean} lineWrap
+ * @property {boolean} sidebarOpen
+ * @property {boolean} outlineOpen
+ * @property {boolean} autoRefresh
+ * @property {boolean} restoreScroll
+ * @property {boolean} openLastFile
+ * @property {number} zoom
  */
 
 function asString(value) {
@@ -143,6 +163,27 @@ function toRecent(raw) {
   };
 }
 
+function toSettings(raw) {
+  const value = raw ?? {};
+  return {
+    version: typeof value.version === "number" ? value.version : 1,
+    theme: asString(value.theme) || "system",
+    font: asString(value.font) || "sans",
+    fontSize: typeof value.fontSize === "number" && Number.isFinite(value.fontSize) ? value.fontSize : 15,
+    lineHeight: typeof value.lineHeight === "number" && Number.isFinite(value.lineHeight) ? value.lineHeight : 1.7,
+    docWidth: asString(value.docWidth) || "medium",
+    codeTheme: asString(value.codeTheme) || "auto",
+    lineNumbers: Boolean(value.lineNumbers),
+    lineWrap: Boolean(value.lineWrap),
+    sidebarOpen: value.sidebarOpen !== false,
+    outlineOpen: value.outlineOpen !== false,
+    autoRefresh: value.autoRefresh !== false,
+    restoreScroll: value.restoreScroll !== false,
+    openLastFile: Boolean(value.openLastFile),
+    zoom: typeof value.zoom === "number" && Number.isFinite(value.zoom) ? value.zoom : 100,
+  };
+}
+
 /**
  * Shows the native file dialog. Resolves to the canonical path of the chosen
  * Markdown file, or an empty string when the dialog is cancelled.
@@ -150,7 +191,7 @@ function toRecent(raw) {
  */
 export function pickFile() {
   return call(
-    () => Service.PickFile(),
+    () => DocumentsService.PickFile(),
     (value) => asString(value),
   );
 }
@@ -162,7 +203,7 @@ export function pickFile() {
  */
 export function pickFolder() {
   return call(
-    () => Service.PickFolder(),
+    () => DocumentsService.PickFolder(),
     (value) => asString(value),
   );
 }
@@ -174,7 +215,7 @@ export function pickFolder() {
  */
 export function readDocument(path) {
   return call(
-    () => Service.ReadDocument(asString(path)),
+    () => DocumentsService.ReadDocument(asString(path)),
     (value) => toDocument(value),
   );
 }
@@ -186,7 +227,7 @@ export function readDocument(path) {
  */
 export function listDir(path) {
   return call(
-    () => Service.ListDir(asString(path)),
+    () => DocumentsService.ListDir(asString(path)),
     (value) => (Array.isArray(value) ? value.map(toEntry) : []),
   );
 }
@@ -197,8 +238,42 @@ export function listDir(path) {
  */
 export function recentFiles() {
   return call(
-    () => Service.RecentFiles(),
+    () => DocumentsService.RecentFiles(),
     (value) => (Array.isArray(value) ? value.map(toRecent) : []),
+  );
+}
+
+/**
+ * Loads saved user preferences from Go.
+ * @returns {Promise<AppSettings>}
+ */
+export function getSettings() {
+  return call(
+    () => SettingsService.GetSettings(),
+    (value) => toSettings(value),
+  );
+}
+
+/**
+ * Saves user preferences in Go and returns the normalized stored settings.
+ * @param {AppSettings} settings
+ * @returns {Promise<AppSettings>}
+ */
+export function saveSettings(settings) {
+  return call(
+    () => SettingsService.SaveSettings(settings),
+    (value) => toSettings(value),
+  );
+}
+
+/**
+ * Resets preferences to defaults in Go and returns them.
+ * @returns {Promise<AppSettings>}
+ */
+export function resetSettings() {
+  return call(
+    () => SettingsService.ResetSettings(),
+    (value) => toSettings(value),
   );
 }
 
