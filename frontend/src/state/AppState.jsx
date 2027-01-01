@@ -13,6 +13,7 @@ import {
   pathKey,
   toErrorInfo,
 } from "./appReducer.js";
+import { applySettingsToDocument, normalizeSettings } from "./settings.js";
 
 const AppStateContext = createContext(null);
 
@@ -23,7 +24,10 @@ const AppStateContext = createContext(null);
 export function AppStateProvider({ children }) {
   const [state, dispatch] = useReducer(appReducer, undefined, createInitialState);
   const openRequestRef = useRef(0);
+  const saveRequestRef = useRef(0);
   const inFlightLists = useRef(new Set());
+  const settingsRef = useRef(state.settings);
+  const didAutoOpenRef = useRef(false);
 
   const refreshRecents = useCallback(async () => {
     try {
@@ -102,6 +106,43 @@ export function AppStateProvider({ children }) {
     dispatch({ type: "error/cleared" });
   }, []);
 
+  const updateSettings = useCallback(async (patch) => {
+    if (!patch || typeof patch !== "object") {
+      return;
+    }
+    const next = normalizeSettings({ ...settingsRef.current, ...patch });
+    settingsRef.current = next;
+    dispatch({ type: "settings/updated", patch: next });
+
+    const requestId = ++saveRequestRef.current;
+    try {
+      const saved = await backend.saveSettings(next);
+      if (requestId === saveRequestRef.current) {
+        settingsRef.current = saved;
+        dispatch({ type: "settings/synced", settings: saved });
+      }
+    } catch (error) {
+      dispatch({ type: "error/set", error: toErrorInfo(error) });
+    }
+  }, []);
+
+  const resetSettings = useCallback(async () => {
+    const requestId = ++saveRequestRef.current;
+    try {
+      const defaults = await backend.resetSettings();
+      if (requestId === saveRequestRef.current) {
+        settingsRef.current = defaults;
+        dispatch({ type: "settings/synced", settings: defaults });
+      }
+    } catch (error) {
+      dispatch({ type: "error/set", error: toErrorInfo(error) });
+    }
+  }, []);
+
+  const toggleSettings = useCallback((open) => {
+    dispatch({ type: "settings/toggled", open });
+  }, []);
+
   const loadFolder = useCallback(async (path) => {
     const key = pathKey(path);
     if (inFlightLists.current.has(key)) {
@@ -118,10 +159,58 @@ export function AppStateProvider({ children }) {
     }
   }, []);
 
-  // Load recent files once at startup.
+  // Load recent files and settings at startup.
   useEffect(() => {
     refreshRecents();
+    let cancelled = false;
+    (async () => {
+      try {
+        const loaded = await backend.getSettings();
+        if (!cancelled) {
+          dispatch({ type: "settings/loaded", settings: loaded });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          dispatch({ type: "settings/loaded", settings: {} });
+          dispatch({ type: "error/set", error: toErrorInfo(error) });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [refreshRecents]);
+
+  // Open the most recent file on startup when enabled in settings.
+  useEffect(() => {
+    if (
+      didAutoOpenRef.current ||
+      !state.settingsLoaded ||
+      !state.recentsLoaded ||
+      state.document !== null ||
+      state.loadingDocument
+    ) {
+      return;
+    }
+    didAutoOpenRef.current = true;
+    if (state.settings.openLastFile && state.recents.length > 0) {
+      openDocument(state.recents[0].path);
+    }
+  }, [
+    state.settingsLoaded,
+    state.recentsLoaded,
+    state.document,
+    state.loadingDocument,
+    state.settings.openLastFile,
+    state.recents,
+    openDocument,
+  ]);
+
+  // Keep ref in sync and apply theme/typography CSS variables when settings change.
+  useEffect(() => {
+    settingsRef.current = state.settings;
+    applySettingsToDocument(state.settings);
+  }, [state.settings]);
 
   // Fetch any expanded folder that has no listing yet.
   useEffect(() => {
@@ -156,6 +245,9 @@ export function AppStateProvider({ children }) {
     toggleFolder,
     retryFolder,
     dismissError,
+    updateSettings,
+    resetSettings,
+    toggleSettings,
   };
 
   return (

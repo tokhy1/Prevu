@@ -1,9 +1,12 @@
+import { DEFAULT_SETTINGS, normalizeSettings } from "./settings.js";
+
 /**
  * Pure state helpers and reducer for the application.
  *
  * @typedef {import("../services/backend.js").DocumentData} DocumentData
  * @typedef {import("../services/backend.js").DirEntry} DirEntry
  * @typedef {import("../services/backend.js").RecentFile} RecentFile
+ * @typedef {import("../services/backend.js").AppSettings} AppSettings
  *
  * @typedef {Object} FileError
  * @property {string} code
@@ -25,6 +28,9 @@
  * @property {boolean} recentsLoaded
  * @property {FileError | null} recentsError
  * @property {number} openRequest        Latest document read request id.
+ * @property {AppSettings} settings
+ * @property {boolean} settingsLoaded
+ * @property {boolean} settingsOpen
  */
 
 const FALLBACK_MESSAGE = "Something went wrong.";
@@ -223,6 +229,9 @@ export function createInitialState() {
     recentsLoaded: false,
     recentsError: null,
     openRequest: 0,
+    settings: { ...DEFAULT_SETTINGS },
+    settingsLoaded: false,
+    settingsOpen: false,
   };
 }
 
@@ -349,6 +358,32 @@ export function appReducer(state, action) {
 
     case "error/cleared":
       return state.error === null ? state : { ...state, error: null };
+
+    case "settings/loaded":
+      return {
+        ...state,
+        settings: normalizeSettings(action.settings),
+        settingsLoaded: true,
+      };
+
+    case "settings/updated":
+      return {
+        ...state,
+        settings: normalizeSettings({ ...state.settings, ...action.patch }),
+      };
+
+    case "settings/synced":
+      return {
+        ...state,
+        settings: normalizeSettings(action.settings),
+      };
+
+    case "settings/toggled":
+      return {
+        ...state,
+        settingsOpen:
+          typeof action.open === "boolean" ? action.open : !state.settingsOpen,
+      };
 
     default:
       return state;

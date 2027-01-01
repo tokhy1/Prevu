@@ -10,6 +10,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"prevu/internal/documents"
+	"prevu/internal/settings"
 )
 
 // The built frontend is embedded so the app runs offline from a single binary.
@@ -27,9 +28,14 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	settingsPath, err := settings.DefaultSettingsPath()
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	picker := &wailsPicker{}
 	docs := documents.NewService(picker, statePath)
+	prefs := settings.NewService(settingsPath)
 	imageHandler := documents.NewImageHandler(docs)
 
 	app := application.New(application.Options{
@@ -38,6 +44,9 @@ func main() {
 		Services: []application.Service{
 			application.NewServiceWithOptions(docs, application.ServiceOptions{
 				MarshalError: documents.MarshalError,
+			}),
+			application.NewServiceWithOptions(prefs, application.ServiceOptions{
+				MarshalError: settings.MarshalError,
 			}),
 		},
 		Assets: application.AssetOptions{

@@ -9,6 +9,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import * as backend from "./services/backend.js";
+import { DEFAULT_SETTINGS } from "./state/settings.js";
 
 vi.mock("./services/backend.js", () => ({
   pickFile: vi.fn(),
@@ -17,6 +18,9 @@ vi.mock("./services/backend.js", () => ({
   listDir: vi.fn(),
   recentFiles: vi.fn(),
   onFileOpened: vi.fn(),
+  getSettings: vi.fn(),
+  saveSettings: vi.fn(),
+  resetSettings: vi.fn(),
 }));
 
 function makeDocument(overrides = {}) {
@@ -51,6 +55,12 @@ beforeEach(() => {
   backend.readDocument.mockReset();
   backend.listDir.mockReset().mockResolvedValue([]);
   backend.recentFiles.mockReset().mockResolvedValue([]);
+  backend.getSettings.mockReset().mockResolvedValue({ ...DEFAULT_SETTINGS });
+  backend.saveSettings.mockReset().mockImplementation(async (next) => ({
+    ...DEFAULT_SETTINGS,
+    ...next,
+  }));
+  backend.resetSettings.mockReset().mockResolvedValue({ ...DEFAULT_SETTINGS });
   backend.onFileOpened.mockReset().mockImplementation((handler) => {
     dropHandler = handler;
     return () => {
@@ -545,5 +555,78 @@ describe("Dropped files", () => {
 
     unmount();
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Themes and settings", () => {
+  it("switches themes immediately from the toolbar and persists via Go", async () => {
+    render(<App />);
+    await screen.findByText("No recent files");
+
+    const themeSelect = screen.getByRole("combobox", { name: "Theme" });
+    fireEvent.change(themeSelect, { target: { value: "nord" } });
+
+    expect(document.documentElement.getAttribute("data-theme")).toBe("nord");
+    await waitFor(() =>
+      expect(backend.saveSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ theme: "nord" }),
+      ),
+    );
+  });
+
+  it("toggles sidebar and outline panels and updates settings dialog controls", async () => {
+    render(<App />);
+    await screen.findByText("No recent files");
+
+    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
+    expect(
+      screen.queryByRole("complementary", { name: "Files" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Toggle outline" }));
+    expect(
+      screen.queryByRole("complementary", { name: "Outline" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Font" }), {
+      target: { value: "serif" },
+    });
+    expect(
+      document.documentElement.style.getPropertyValue("--md-font-family"),
+    ).toBe("var(--app-font-serif)");
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Reset to defaults" }),
+    );
+    await waitFor(() => expect(backend.resetSettings).toHaveBeenCalledTimes(1));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("system");
+    expect(
+      screen.getByRole("complementary", { name: "Files" }),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Settings" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens the last recent file on startup when openLastFile is enabled", async () => {
+    backend.getSettings.mockResolvedValue({
+      ...DEFAULT_SETTINGS,
+      openLastFile: true,
+    });
+    backend.recentFiles.mockResolvedValue([makeRecent()]);
+    backend.readDocument.mockResolvedValue(makeDocument());
+
+    render(<App />);
+
+    const article = await screen.findByRole("article", { name: "guide.md" });
+    expect(
+      within(article).getByRole("heading", { level: 1, name: "Guide" }),
+    ).toBeInTheDocument();
+    expect(backend.readDocument).toHaveBeenCalledWith("/docs/guide.md");
   });
 });

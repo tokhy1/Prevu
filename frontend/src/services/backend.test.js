@@ -1,22 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { onMock, serviceMock } = vi.hoisted(() => ({
-  onMock: vi.fn(),
-  serviceMock: {
-    PickFile: vi.fn(),
-    PickFolder: vi.fn(),
-    ReadDocument: vi.fn(),
-    ListDir: vi.fn(),
-    RecentFiles: vi.fn(),
-  },
-}));
+const { onMock, documentsServiceMock, settingsServiceMock } = vi.hoisted(
+  () => ({
+    onMock: vi.fn(),
+    documentsServiceMock: {
+      PickFile: vi.fn(),
+      PickFolder: vi.fn(),
+      ReadDocument: vi.fn(),
+      ListDir: vi.fn(),
+      RecentFiles: vi.fn(),
+    },
+    settingsServiceMock: {
+      GetSettings: vi.fn(),
+      SaveSettings: vi.fn(),
+      ResetSettings: vi.fn(),
+    },
+  }),
+);
 
 vi.mock("@wailsio/runtime", () => ({
   Events: { On: onMock },
 }));
 
 vi.mock("../../bindings/prevu/internal/documents/index.js", () => ({
-  Service: serviceMock,
+  Service: documentsServiceMock,
+}));
+
+vi.mock("../../bindings/prevu/internal/settings/index.js", () => ({
+  Service: settingsServiceMock,
 }));
 
 vi.mock("../../bindings/events/index.js", () => ({
@@ -26,12 +37,15 @@ vi.mock("../../bindings/events/index.js", () => ({
 import {
   BackendError,
   ERROR_CODES,
+  getSettings,
   listDir,
   onFileOpened,
   pickFile,
   pickFolder,
   readDocument,
   recentFiles,
+  resetSettings,
+  saveSettings,
 } from "./backend.js";
 
 class Document {
@@ -48,15 +62,18 @@ class Entry {
 
 beforeEach(() => {
   onMock.mockReset();
-  for (const fn of Object.values(serviceMock)) {
+  for (const fn of Object.values(documentsServiceMock)) {
+    fn.mockReset();
+  }
+  for (const fn of Object.values(settingsServiceMock)) {
     fn.mockReset();
   }
 });
 
 describe("backend calls", () => {
   it("returns picked paths and treats a non-string result as cancelled", async () => {
-    serviceMock.PickFile.mockResolvedValueOnce("/docs/a.md").mockResolvedValueOnce(undefined);
-    serviceMock.PickFolder.mockResolvedValueOnce("/docs").mockResolvedValueOnce("");
+    documentsServiceMock.PickFile.mockResolvedValueOnce("/docs/a.md").mockResolvedValueOnce(undefined);
+    documentsServiceMock.PickFolder.mockResolvedValueOnce("/docs").mockResolvedValueOnce("");
 
     await expect(pickFile()).resolves.toBe("/docs/a.md");
     await expect(pickFile()).resolves.toBe("");
@@ -65,7 +82,7 @@ describe("backend calls", () => {
   });
 
   it("maps a document to a plain object with safe defaults", async () => {
-    serviceMock.ReadDocument.mockResolvedValueOnce(
+    documentsServiceMock.ReadDocument.mockResolvedValueOnce(
       new Document({
         path: "/docs/a.md",
         name: "a.md",
@@ -86,10 +103,10 @@ describe("backend calls", () => {
       modified: "2027-01-01T00:00:00Z",
       size: 3,
     });
-    expect(serviceMock.ReadDocument).toHaveBeenCalledWith("/docs/a.md");
+    expect(documentsServiceMock.ReadDocument).toHaveBeenCalledWith("/docs/a.md");
 
     // Bindings generated with `-time-type=Date` return a Date object.
-    serviceMock.ReadDocument.mockResolvedValueOnce(
+    documentsServiceMock.ReadDocument.mockResolvedValueOnce(
       new Document({
         path: "/docs/b.md",
         name: "b.md",
@@ -101,7 +118,7 @@ describe("backend calls", () => {
       modified: "2027-01-02T03:04:05.000Z",
     });
 
-    serviceMock.ReadDocument.mockResolvedValueOnce({});
+    documentsServiceMock.ReadDocument.mockResolvedValueOnce({});
     await expect(readDocument(undefined)).resolves.toEqual({
       path: "",
       name: "",
@@ -111,11 +128,11 @@ describe("backend calls", () => {
       modified: "",
       size: 0,
     });
-    expect(serviceMock.ReadDocument).toHaveBeenLastCalledWith("");
+    expect(documentsServiceMock.ReadDocument).toHaveBeenLastCalledWith("");
   });
 
   it("maps folder entries and recent files to plain arrays", async () => {
-    serviceMock.ListDir.mockResolvedValueOnce([
+    documentsServiceMock.ListDir.mockResolvedValueOnce([
       new Entry({ name: "Sub", path: "/docs/Sub", isDir: true }),
       new Entry({ name: "a.md", path: "/docs/a.md", isDir: false }),
     ]);
@@ -124,18 +141,52 @@ describe("backend calls", () => {
       { name: "a.md", path: "/docs/a.md", isDir: false },
     ]);
 
-    serviceMock.ListDir.mockResolvedValueOnce(null);
+    documentsServiceMock.ListDir.mockResolvedValueOnce(null);
     await expect(listDir("/docs")).resolves.toEqual([]);
 
-    serviceMock.RecentFiles.mockResolvedValueOnce([
+    documentsServiceMock.RecentFiles.mockResolvedValueOnce([
       { path: "/docs/a.md", name: "a.md", folder: "/docs" },
     ]);
     await expect(recentFiles()).resolves.toEqual([
       { path: "/docs/a.md", name: "a.md", folder: "/docs" },
     ]);
 
-    serviceMock.RecentFiles.mockResolvedValueOnce(undefined);
+    documentsServiceMock.RecentFiles.mockResolvedValueOnce(undefined);
     await expect(recentFiles()).resolves.toEqual([]);
+  });
+
+  it("gets, saves and resets settings with normalized defaults", async () => {
+    settingsServiceMock.GetSettings.mockResolvedValueOnce({
+      theme: "nord",
+      fontSize: 17,
+      sidebarOpen: false,
+    });
+    await expect(getSettings()).resolves.toMatchObject({
+      theme: "nord",
+      fontSize: 17,
+      sidebarOpen: false,
+      outlineOpen: true,
+      zoom: 100,
+    });
+
+    const input = { theme: "sepia", zoom: 110 };
+    settingsServiceMock.SaveSettings.mockResolvedValueOnce({
+      theme: "sepia",
+      zoom: 110,
+    });
+    await expect(saveSettings(input)).resolves.toMatchObject({
+      theme: "sepia",
+      zoom: 110,
+    });
+    expect(settingsServiceMock.SaveSettings).toHaveBeenCalledWith(input);
+
+    settingsServiceMock.ResetSettings.mockResolvedValueOnce({});
+    await expect(resetSettings()).resolves.toMatchObject({
+      theme: "system",
+      font: "sans",
+      fontSize: 15,
+      zoom: 100,
+    });
   });
 
   it("normalises errors from the Wails cause, whether object or JSON string", async () => {
@@ -173,7 +224,7 @@ describe("backend calls", () => {
     ];
 
     for (const tc of cases) {
-      serviceMock.PickFile.mockRejectedValueOnce(tc.error);
+      documentsServiceMock.PickFile.mockRejectedValueOnce(tc.error);
       const caught = await pickFile().catch((error) => error);
       expect(caught, tc.name).toBeInstanceOf(BackendError);
       expect(caught.code, tc.name).toBe(tc.code);
@@ -182,14 +233,16 @@ describe("backend calls", () => {
     }
   });
 
-  it("normalises errors from listDir, readDocument and recentFiles", async () => {
-    serviceMock.ListDir.mockRejectedValueOnce({ cause: { code: "DENIED", message: "No." } });
-    serviceMock.ReadDocument.mockRejectedValueOnce({ cause: { code: "NOT_FOUND", message: "Gone." } });
-    serviceMock.RecentFiles.mockRejectedValueOnce({ cause: { code: "NOT_UTF8", message: "Bad." } });
+  it("normalises errors from listDir, readDocument, recentFiles and saveSettings", async () => {
+    documentsServiceMock.ListDir.mockRejectedValueOnce({ cause: { code: "DENIED", message: "No." } });
+    documentsServiceMock.ReadDocument.mockRejectedValueOnce({ cause: { code: "NOT_FOUND", message: "Gone." } });
+    documentsServiceMock.RecentFiles.mockRejectedValueOnce({ cause: { code: "NOT_UTF8", message: "Bad." } });
+    settingsServiceMock.SaveSettings.mockRejectedValueOnce({ cause: { code: "IO", message: "Write failed." } });
 
     await expect(listDir("/x")).rejects.toMatchObject({ code: "DENIED", message: "No." });
     await expect(readDocument("/x")).rejects.toMatchObject({ code: "NOT_FOUND", message: "Gone." });
     await expect(recentFiles()).rejects.toMatchObject({ code: "NOT_UTF8", message: "Bad." });
+    await expect(saveSettings({})).rejects.toMatchObject({ code: "IO", message: "Write failed." });
   });
 });
 
