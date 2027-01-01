@@ -1,4 +1,4 @@
-import { Events } from "@wailsio/runtime";
+import { Browser, Events, Window } from "@wailsio/runtime";
 import {
   FileChanged as FileChangedEvent,
   FileOpened as FileOpenedEvent,
@@ -271,6 +271,41 @@ export function watchFile(path) {
 export function unwatchFile() {
   return call(
     () => DocumentsService.Unwatch(),
+    () => undefined,
+  );
+}
+
+/**
+ * Opens an external http, https, or mailto link in the OS default browser.
+ * Callers must ask the user for confirmation before invoking this.
+ * @param {string} rawUrl
+ * @returns {Promise<void>}
+ */
+export function openExternalUrl(rawUrl) {
+  const url = asString(rawUrl).trim();
+  const match = url.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);
+  const scheme = match ? match[1].toLowerCase() : "";
+  if (scheme !== "http" && scheme !== "https" && scheme !== "mailto") {
+    return Promise.reject(
+      new BackendError(
+        ERROR_CODES.DENIED,
+        "Only http, https, and mailto links can be opened.",
+      ),
+    );
+  }
+  return call(
+    () => Browser.OpenURL(url),
+    () => undefined,
+  );
+}
+
+/**
+ * Toggles native fullscreen mode on the current window.
+ * @returns {Promise<void>}
+ */
+export function toggleFullscreen() {
+  return call(
+    () => Window.ToggleFullscreen(),
     () => undefined,
   );
 }

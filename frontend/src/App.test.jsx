@@ -21,6 +21,8 @@ vi.mock("./services/backend.js", () => ({
   onFileChanged: vi.fn(),
   watchFile: vi.fn(),
   unwatchFile: vi.fn(),
+  openExternalUrl: vi.fn(),
+  toggleFullscreen: vi.fn(),
   getSettings: vi.fn(),
   saveSettings: vi.fn(),
   resetSettings: vi.fn(),
@@ -62,6 +64,8 @@ beforeEach(() => {
   backend.recentFiles.mockReset().mockResolvedValue([]);
   backend.watchFile.mockReset().mockResolvedValue(undefined);
   backend.unwatchFile.mockReset().mockResolvedValue(undefined);
+  backend.openExternalUrl.mockReset().mockResolvedValue(undefined);
+  backend.toggleFullscreen.mockReset().mockResolvedValue(undefined);
   backend.getSettings.mockReset().mockResolvedValue({ ...DEFAULT_SETTINGS });
   backend.saveSettings.mockReset().mockImplementation(async (next) => ({
     ...DEFAULT_SETTINGS,
@@ -398,12 +402,29 @@ describe("Opening files", () => {
     expect(scrollSpy).toHaveBeenCalledTimes(1);
 
     const extLink = within(article).getByRole("link", { name: "External" });
-    const clickEvent = new MouseEvent("click", {
-      bubbles: true,
-      cancelable: true,
+    fireEvent.click(extLink);
+    const linkDialog = await screen.findByRole("dialog", {
+      name: "Open external link",
     });
-    extLink.dispatchEvent(clickEvent);
-    expect(clickEvent.defaultPrevented).toBe(true);
+    expect(linkDialog).toHaveTextContent("https://example.com");
+    expect(backend.openExternalUrl).not.toHaveBeenCalled();
+    fireEvent.click(within(linkDialog).getByRole("button", { name: "Cancel" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Open external link" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(extLink);
+    const linkDialog2 = await screen.findByRole("dialog", {
+      name: "Open external link",
+    });
+    fireEvent.click(
+      within(linkDialog2).getByRole("button", { name: "Open in browser" }),
+    );
+    await waitFor(() =>
+      expect(backend.openExternalUrl).toHaveBeenCalledWith(
+        "https://example.com",
+      ),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Open file" }));
     const emptyArticle = await screen.findByRole("article", {
@@ -736,5 +757,172 @@ describe("Live refresh", () => {
     );
 
     await waitFor(() => expect(backend.unwatchFile).toHaveBeenCalled());
+  });
+});
+
+describe("Search, outline, navigation, links and shortcuts", () => {
+  it("renders outline headings, word/time stats, and jumps to headings on click", async () => {
+    backend.pickFile.mockResolvedValue("/docs/outline.md");
+    backend.readDocument.mockResolvedValue(
+      makeDocument({
+        path: "/docs/outline.md",
+        name: "outline.md",
+        content: "# Title\n\nSome sample words.\n\n## Details\n\nMore words here.",
+      }),
+    );
+
+    render(<App />);
+    await screen.findByText("No recent files");
+
+    fireEvent.click(screen.getByRole("button", { name: "Open file" }));
+    const article = await screen.findByRole("article", { name: "outline.md" });
+
+    const outline = screen.getByRole("complementary", { name: "Outline" });
+    expect(
+      within(outline).getByRole("button", { name: "Title" }),
+    ).toBeInTheDocument();
+    const detailsBtn = within(outline).getByRole("button", { name: "Details" });
+
+    const detailsHeading = within(article).getByRole("heading", {
+      level: 2,
+      name: "Details",
+    });
+    const scrollSpy = vi.fn();
+    detailsHeading.scrollIntoView = scrollSpy;
+    fireEvent.click(detailsBtn);
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+    expect(detailsBtn).toHaveAttribute("aria-current", "location");
+
+    const status = screen.getByRole("contentinfo");
+    expect(status).toHaveTextContent("8 words");
+    expect(status).toHaveTextContent("1 min read");
+  });
+
+  it("highlights and steps through search matches and cleans up on Esc", async () => {
+    backend.pickFile.mockResolvedValue("/docs/search.md");
+    backend.readDocument.mockResolvedValue(
+      makeDocument({
+        path: "/docs/search.md",
+        name: "search.md",
+        content: "# Alpha\n\nFirst alpha match and second ALPHA match.",
+      }),
+    );
+
+    render(<App />);
+    await screen.findByText("No recent files");
+    fireEvent.click(screen.getByRole("button", { name: "Open file" }));
+    const article = await screen.findByRole("article", { name: "search.md" });
+
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const searchInput = await screen.findByRole("searchbox", {
+      name: "Search in document",
+    });
+    fireEvent.change(searchInput, { target: { value: "alpha" } });
+
+    expect(await screen.findByText("1 of 3")).toBeInTheDocument();
+    const marks = article.querySelectorAll("mark[data-search-match='true']");
+    expect(marks).toHaveLength(3);
+    expect(marks[0]).toHaveAttribute("data-search-active", "true");
+
+    fireEvent.keyDown(searchInput, { key: "Enter" });
+    expect(screen.getByText("2 of 3")).toBeInTheDocument();
+    expect(
+      article.querySelectorAll("mark[data-search-match='true']")[1],
+    ).toHaveAttribute("data-search-active", "true");
+
+    fireEvent.keyDown(searchInput, { key: "Enter", shiftKey: true });
+    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+
+    fireEvent.keyDown(searchInput, { key: "Escape" });
+    expect(
+      screen.queryByRole("searchbox", { name: "Search in document" }),
+    ).not.toBeInTheDocument();
+    expect(article.querySelectorAll("mark[data-search-match='true']")).toHaveLength(
+      0,
+    );
+  });
+
+  it("opens local Markdown links and navigates back and forward in history", async () => {
+    backend.pickFile.mockResolvedValue("/docs/one.md");
+    backend.readDocument.mockImplementation(async (path) => {
+      if (path === "/docs/one.md") {
+        return makeDocument({
+          path: "/docs/one.md",
+          name: "one.md",
+          content: "# One\n\n[Go two](./two.md)",
+        });
+      }
+      return makeDocument({
+        path: "/docs/two.md",
+        name: "two.md",
+        content: "# Two\n\nSecond document.",
+      });
+    });
+
+    render(<App />);
+    await screen.findByText("No recent files");
+    fireEvent.click(screen.getByRole("button", { name: "Open file" }));
+
+    const oneArticle = await screen.findByRole("article", { name: "one.md" });
+    const backBtn = screen.getByRole("button", { name: "Back" });
+    const forwardBtn = screen.getByRole("button", { name: "Forward" });
+    expect(backBtn).toBeDisabled();
+    expect(forwardBtn).toBeDisabled();
+
+    fireEvent.click(within(oneArticle).getByRole("link", { name: "Go two" }));
+    await screen.findByRole("article", { name: "two.md" });
+    expect(backBtn).toBeEnabled();
+    expect(forwardBtn).toBeDisabled();
+
+    fireEvent.click(backBtn);
+    await screen.findByRole("article", { name: "one.md" });
+    expect(backBtn).toBeDisabled();
+    expect(forwardBtn).toBeEnabled();
+
+    fireEvent.click(forwardBtn);
+    await screen.findByRole("article", { name: "two.md" });
+    expect(backBtn).toBeEnabled();
+    expect(forwardBtn).toBeDisabled();
+  });
+
+  it("handles keyboard shortcuts for file/folder pickers, sidebar, themes, settings, zoom and fullscreen", async () => {
+    render(<App />);
+    await screen.findByText("No recent files");
+
+    fireEvent.keyDown(window, { key: "o", ctrlKey: true });
+    expect(backend.pickFile).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(window, { key: "O", ctrlKey: true, shiftKey: true });
+    expect(backend.pickFolder).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(
+      screen.queryByRole("complementary", { name: "Files" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "T", ctrlKey: true, shiftKey: true });
+    expect(document.documentElement.getAttribute("data-theme")).toBe(
+      "github-light",
+    );
+
+    fireEvent.keyDown(window, { key: "=", ctrlKey: true });
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("110%");
+    fireEvent.keyDown(window, { key: "-", ctrlKey: true });
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("100%");
+    fireEvent.keyDown(window, { key: "=", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "0", ctrlKey: true });
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("100%");
+
+    fireEvent.keyDown(window, { key: ",", ctrlKey: true });
+    expect(
+      await screen.findByRole("dialog", { name: "Settings" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Settings" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "F11" });
+    expect(backend.toggleFullscreen).toHaveBeenCalledTimes(1);
   });
 });

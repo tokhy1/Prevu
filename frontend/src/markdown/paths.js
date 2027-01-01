@@ -209,6 +209,47 @@ export function classifyLink(rawHref) {
 }
 
 /**
+ * Resolves a local Markdown link target relative to docFolder.
+ * Returns null for anchors, external URLs, blocked schemes, or empty links.
+ *
+ * @param {string} docFolder
+ * @param {string} rawHref
+ * @returns {{ path: string, hash: string, isMarkdown: boolean } | null}
+ */
+export function resolveLocalDocumentPath(docFolder, rawHref) {
+  const classified = classifyLink(rawHref);
+  if (classified.kind !== "local") {
+    return null;
+  }
+
+  const raw = classified.href;
+  const hashIndex = raw.indexOf("#");
+  const hash = hashIndex >= 0 ? safeDecode(raw.slice(hashIndex + 1)) : "";
+  const withoutHash = hashIndex >= 0 ? raw.slice(0, hashIndex) : raw;
+  const stripped = safeDecode(stripQueryAndHash(withoutHash));
+  if (!stripped) {
+    return null;
+  }
+
+  let resolved = null;
+  if (
+    WINDOWS_DRIVE_RE.test(stripped) ||
+    stripped.startsWith("\\\\") ||
+    stripped.startsWith("/")
+  ) {
+    resolved = stripped;
+  } else if (docFolder) {
+    resolved = joinAndNormalizePath(docFolder, stripped);
+  }
+  if (!resolved) {
+    return null;
+  }
+
+  const isMarkdown = /\.(?:md|markdown)$/i.test(resolved);
+  return { path: resolved, hash, isMarkdown };
+}
+
+/**
  * Generates a stable, Unicode-friendly heading slug matching GitHub-style
  * anchor links (and deduplicating repeated headings in the same document).
  *

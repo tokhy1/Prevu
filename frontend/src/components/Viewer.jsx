@@ -2,15 +2,16 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
+import { useSearch } from "../hooks/useSearch.js";
 import { enhanceCodeBlocks } from "../markdown/enhance/code.js";
-import { renderMarkdown } from "../markdown/render.js";
+import { resolveLocalDocumentPath } from "../markdown/paths.js";
 import { isSamePath, pathKey } from "../state/appReducer.js";
 import { useAppState } from "../state/AppState";
 import { resolveShikiTheme } from "../themes/registry.js";
+import SearchBar from "./SearchBar";
 import styles from "./Viewer.module.css";
 
 function usePrefersDark() {
@@ -38,33 +39,104 @@ function usePrefersDark() {
   return prefersDark;
 }
 
+function escapeSelector(id) {
+  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+    return CSS.escape(id);
+  }
+  return id.replace(/["\\]/g, "\\$&");
+}
+
+function scrollToElementId(container, id) {
+  if (!container || !id) {
+    return false;
+  }
+  const destination =
+    container.querySelector(`#${escapeSelector(id)}`) ??
+    container.querySelector(`#${escapeSelector(`user-content-${id}`)}`);
+  if (destination && typeof destination.scrollIntoView === "function") {
+    destination.scrollIntoView({ block: "start" });
+    return true;
+  }
+  return false;
+}
+
 /**
  * Document column. Renders Markdown through markdown-it + DOMPurify, enforces
  * `dir="auto"` on text blocks, keeps code left-to-right, enhances code blocks
- * lazily with Shiki, preserves scroll position across live refreshes, and
- * keeps the last rendered content visible with a notice if the file is removed.
+ * lazily with Shiki, supports in-document search, syncs the active outline
+ * heading, preserves scroll position across live refreshes, and keeps the last
+ * rendered content visible with a notice if the file is removed.
  */
 function Viewer() {
-  const { document, fileStatus, settings } = useAppState();
+  const {
+    document,
+    rendered,
+    fileStatus,
+    settings,
+    searchOpen,
+    searchQuery,
+    scrollRequest,
+    openDocument,
+    setActiveHeadingId,
+    requestExternalLink,
+    showError,
+  } = useAppState();
   const viewerRef = useRef(null);
   const markdownRef = useRef(null);
   const scrollPositionsRef = useRef(new Map());
   const prevDocPathRef = useRef("");
   const targetScrollRef = useRef(null);
+  const [enhancedVersion, setEnhancedVersion] = useState(0);
   const prefersDark = usePrefersDark();
-
-  const rendered = useMemo(() => {
-    if (!document) {
-      return null;
-    }
-    return renderMarkdown(document.content, { docFolder: document.folder });
-  }, [document]);
 
   const shikiTheme = resolveShikiTheme(
     settings.theme,
     settings.codeTheme,
     prefersDark,
   );
+
+  const searchRefreshToken = `${document?.path ?? ""}::${rendered?.html?.length ?? 0}::${enhancedVersion}`;
+  const {
+    matchCount,
+    activeIndex,
+    nextMatch,
+    prevMatch,
+    resetActiveMatch,
+  } = useSearch(
+    markdownRef,
+    searchQuery,
+    searchOpen && Boolean(document),
+    searchRefreshToken,
+  );
+
+  const syncActiveHeading = useCallback(() => {
+    const viewer = viewerRef.current;
+    const container = markdownRef.current;
+    const headings = rendered?.headings ?? [];
+    if (!viewer || !container || headings.length === 0) {
+      return;
+    }
+
+    const viewerTop =
+      typeof viewer.getBoundingClientRect === "function"
+        ? viewer.getBoundingClientRect().top
+        : 0;
+    let active = headings[0].id;
+    for (const heading of headings) {
+      const el =
+        container.querySelector(`#${escapeSelector(heading.id)}`) ??
+        container.querySelector(`#${escapeSelector(`user-content-${heading.id}`)}`);
+      if (!el || typeof el.getBoundingClientRect !== "function") {
+        continue;
+      }
+      if (el.getBoundingClientRect().top - viewerTop <= 48) {
+        active = heading.id;
+      } else {
+        break;
+      }
+    }
+    setActiveHeadingId(active);
+  }, [rendered?.headings, setActiveHeadingId]);
 
   const docPath = document?.path ?? "";
 
@@ -75,7 +147,8 @@ function Viewer() {
     }
     scrollPositionsRef.current.set(pathKey(docPath), viewer.scrollTop);
     targetScrollRef.current = null;
-  }, [docPath]);
+    syncActiveHeading();
+  }, [docPath, syncActiveHeading]);
 
   useLayoutEffect(() => {
     const viewer = viewerRef.current;
@@ -102,63 +175,98 @@ function Viewer() {
   }, [document, settings.restoreScroll]);
 
   useEffect(() => {
+    if (!scrollRequest?.id || !markdownRef.current) {
+      return;
+    }
+    if (scrollToElementId(markdownRef.current, scrollRequest.id)) {
+      targetScrollRef.current = null;
+      setActiveHeadingId(scrollRequest.id);
+    }
+  }, [scrollRequest, rendered, setActiveHeadingId]);
+
+  useEffect(() => {
     if (!rendered || !markdownRef.current) {
       return undefined;
     }
     let cancelled = false;
+    syncActiveHeading();
     enhanceCodeBlocks(markdownRef.current, {
       shikiTheme,
       isCancelled: () => cancelled,
     }).then((didHighlight) => {
-      if (
-        !cancelled &&
-        didHighlight &&
-        targetScrollRef.current !== null &&
-        viewerRef.current
-      ) {
-        viewerRef.current.scrollTop = targetScrollRef.current;
+      if (cancelled) {
+        return;
+      }
+      if (didHighlight) {
+        setEnhancedVersion((v) => v + 1);
+        if (targetScrollRef.current !== null && viewerRef.current) {
+          viewerRef.current.scrollTop = targetScrollRef.current;
+        }
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [rendered, shikiTheme]);
+  }, [rendered, shikiTheme, syncActiveHeading]);
 
-  const handleLinkClick = useCallback((event) => {
-    const target = event.target;
-    if (!(target instanceof Element)) {
-      return;
-    }
-    const anchor = target.closest("a");
-    if (!anchor) {
-      return;
-    }
-    event.preventDefault();
+  const handleLinkClick = useCallback(
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      const anchor = target.closest("a");
+      if (!anchor) {
+        return;
+      }
+      event.preventDefault();
 
-    const href = anchor.getAttribute("href") ?? "";
-    if (!href.startsWith("#") || href.length <= 1) {
-      return;
-    }
+      if (anchor.getAttribute("data-blocked-link") === "true") {
+        return;
+      }
 
-    let id = href.slice(1);
-    try {
-      id = decodeURIComponent(id);
-    } catch {
-      // Keep raw id when percent-decoding fails.
-    }
-    const container = markdownRef.current;
-    if (!container) {
-      return;
-    }
-    const escaped =
-      typeof CSS !== "undefined" && typeof CSS.escape === "function"
-        ? CSS.escape(id)
-        : id.replace(/["\\]/g, "\\$&");
-    const destination = container.querySelector(`#${escaped}`);
-    if (destination && typeof destination.scrollIntoView === "function") {
-      destination.scrollIntoView({ block: "start" });
-    }
-  }, []);
+      const kind = anchor.getAttribute("data-link-kind");
+      const href = anchor.getAttribute("href") ?? "";
+
+      if (kind === "external") {
+        requestExternalLink(href);
+        return;
+      }
+
+      if (kind === "local") {
+        const resolved = resolveLocalDocumentPath(document?.folder ?? "", href);
+        if (resolved?.isMarkdown) {
+          openDocument(resolved.path, { hash: resolved.hash });
+        } else {
+          showError({
+            code: "DENIED",
+            message: "Only Markdown files (.md, .markdown) can be opened.",
+          });
+        }
+        return;
+      }
+
+      if (!href.startsWith("#") || href.length <= 1) {
+        return;
+      }
+      let id = href.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        // Keep raw id when percent-decoding fails.
+      }
+      if (scrollToElementId(markdownRef.current, id)) {
+        setActiveHeadingId(id);
+      }
+    },
+    [
+      document?.folder,
+      openDocument,
+      requestExternalLink,
+      setActiveHeadingId,
+      showError,
+    ],
+  );
 
   const isEmptyDocument =
     Boolean(document) &&
@@ -172,6 +280,14 @@ function Viewer() {
       aria-label="Document"
       onScroll={handleScroll}
     >
+      <SearchBar
+        matchCount={matchCount}
+        activeIndex={activeIndex}
+        onNext={nextMatch}
+        onPrev={prevMatch}
+        onQueryReset={resetActiveMatch}
+      />
+
       {document && rendered ? (
         <article className={styles.document} aria-label={document.name}>
           {fileStatus === "removed" ? (

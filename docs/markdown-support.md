@@ -29,7 +29,7 @@ Markdown text
 - **Local images only from allowed folders:** the Go handler runs `Access.CheckFile`, restricts extensions to image types (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`, `.ico`, `.bmp`, `.avif`), sniffs file headers to block disguised HTML, caps image size at 25 MiB, and sends `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, and `Content-Security-Policy: default-src 'none'; sandbox`.
 - **Remote images blocked by default:** `http://`, `https://`, and `//` image references are replaced with a safe placeholder and reported in the viewer notice.
 - **Production CSP:** `frontend/vite.config.js` injects a strict `<meta http-equiv="Content-Security-Policy">` into production builds (`script-src 'self'`, `img-src 'self' data:`, `object-src 'none'`, `frame-src 'none'`).
-- **External links:** clicking links in Phase 3 prevents direct WebView navigation (confirmation + OS browser opening arrives in Phase 6).
+- **External links:** clicking external `http`, `https`, or `mailto` links opens a confirmation prompt before launching the OS default browser; relative `.md` / `.markdown` links open inside Prevu if they are in an allowed folder.
 
 ## Planned for Later Phases
 

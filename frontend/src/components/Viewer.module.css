@@ -345,6 +345,27 @@
   color: var(--md-text);
 }
 
+.markdown :global(mark[data-search-match="true"]) {
+  padding: 0;
+  border-radius: 2px;
+  background: var(--md-search-bg);
+  color: inherit;
+}
+
+.markdown :global(mark[data-search-active="true"]) {
+  background: var(--md-search-active-bg);
+  color: var(--md-search-active-text);
+}
+
+.markdown ::highlight(prevu-search) {
+  background-color: var(--md-search-bg);
+}
+
+.markdown ::highlight(prevu-search-active) {
+  background-color: var(--md-search-active-bg);
+  color: var(--md-search-active-text);
+}
+
 .markdown kbd {
   display: inline-block;
   padding: 0.1em 0.42em;

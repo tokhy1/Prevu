@@ -9,6 +9,12 @@
   border-bottom: 1px solid var(--app-border);
 }
 
+.navGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .brand {
   font-weight: 650;
   letter-spacing: -0.01em;
@@ -59,9 +65,15 @@
   background: var(--app-active-bg);
 }
 
-.button:hover,
-.iconButton:hover {
+.button:hover:not(:disabled),
+.iconButton:hover:not(:disabled) {
   background: var(--app-hover);
+}
+
+.button:disabled,
+.iconButton:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .button:focus-visible,

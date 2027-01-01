@@ -1,0 +1,72 @@
+.bar {
+  position: sticky;
+  top: 12px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 12px 16px 0 auto;
+  padding: 5px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-surface);
+  color: var(--app-text);
+}
+
+.icon {
+  flex: none;
+  color: var(--app-muted);
+}
+
+.input {
+  width: 210px;
+  min-width: 120px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--app-border);
+  border-radius: 5px;
+  background: var(--app-bg);
+  color: var(--app-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.input:focus-visible,
+.navButton:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 1px;
+}
+
+.count {
+  flex: none;
+  padding: 0 4px;
+  color: var(--app-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.navButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--app-text);
+  cursor: pointer;
+}
+
+.navButton:hover:not(:disabled) {
+  background: var(--app-hover);
+}
+
+.navButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

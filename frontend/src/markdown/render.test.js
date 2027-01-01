@@ -3,6 +3,7 @@ import { extractFrontmatter } from "./frontmatter.js";
 import {
   classifyLink,
   isRemoteUrl,
+  resolveLocalDocumentPath,
   resolveLocalImagePath,
 } from "./paths.js";
 import { renderMarkdown } from "./render.js";
@@ -99,6 +100,28 @@ describe("path helpers", () => {
       href: "",
     });
   });
+
+  it("resolves relative local document links and hashes", () => {
+    expect(resolveLocalDocumentPath("/docs/sub", "../guide.md#Tables")).toEqual({
+      path: "/docs/guide.md",
+      hash: "Tables",
+      isMarkdown: true,
+    });
+    expect(
+      resolveLocalDocumentPath("C:\\Docs", "./notes/intro.MARKDOWN"),
+    ).toEqual({
+      path: "C:\\Docs\\notes\\intro.MARKDOWN",
+      hash: "",
+      isMarkdown: true,
+    });
+    expect(resolveLocalDocumentPath("/docs", "./pic.png")).toEqual({
+      path: "/docs/pic.png",
+      hash: "",
+      isMarkdown: false,
+    });
+    expect(resolveLocalDocumentPath("/docs", "https://example.com")).toBeNull();
+    expect(resolveLocalDocumentPath("/docs", "#local-heading")).toBeNull();
+  });
 });
 
 describe("renderMarkdown", () => {
@@ -143,13 +166,20 @@ describe("renderMarkdown", () => {
       { key: "title", value: "Feature Tour" },
     ]);
     expect(result.blockedRemoteImages).toBe(0);
+    expect(result.headings).toEqual([
+      { id: "user-content-مرحبا", level: 1, text: "مرحبا" },
+      { id: "user-content-features", level: 2, text: "Features" },
+      { id: "user-content-features-1", level: 2, text: "Features" },
+    ]);
+    expect(result.wordCount).toBeGreaterThan(10);
+    expect(result.readingMinutes).toBe(1);
 
     const body = parseHtml(result.html);
     const headings = Array.from(body.querySelectorAll("h1, h2"));
     expect(headings.map((el) => el.id)).toEqual([
-      "مرحبا",
-      "features",
-      "features-1",
+      "user-content-مرحبا",
+      "user-content-features",
+      "user-content-features-1",
     ]);
     expect(headings[0]).toHaveAttribute("dir", "auto");
 

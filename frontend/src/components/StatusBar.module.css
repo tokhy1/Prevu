@@ -26,7 +26,8 @@
   margin-left: auto;
 }
 
-.zoom {
+.zoom,
+.stat {
   font-variant-numeric: tabular-nums;
 }
 

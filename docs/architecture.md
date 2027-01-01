@@ -15,13 +15,14 @@ React (WebView)                       Go (Wails services)
   file-changed / file-opened  ◀─events────  Watcher / app
 ```
 
-## Current state (Phase 5)
+## Current state (Phase 6)
 
 - `main.go` creates the Wails application with the embedded `frontend/dist` assets, wires the
-  local image middleware (`documents.NewImageHandler`), opens one window titled "Prevu" with
-  `EnableFileDrop`, and registers both `internal/documents.Service` and
-  `internal/settings.Service`. It also wires the native dialogs (`wailsPicker`), the
-  `file-opened` and `file-changed` events, and the `WindowFilesDropped` listener.
+  local image middleware (`documents.NewImageHandler`), opens one window titled "Prevu" sized
+  to fit the primary screen work area (`1100×680` default) with `EnableFileDrop`, and registers
+  both `internal/documents.Service` and `internal/settings.Service`. It also wires the native
+  dialogs (`wailsPicker`), the `file-opened` and `file-changed` events, and the
+  `WindowFilesDropped` listener.
 - `internal/documents/` handles file access, dialogs, directory listing, local image serving,
   live-refresh watching, and `documents.json` state:
   - `access.go` — canonical paths (`filepath.Abs` + `filepath.EvalSymlinks`), the folder
@@ -43,19 +44,25 @@ React (WebView)                       Go (Wails services)
   writes.
 - `frontend/src/services/backend.js` is the only file that imports `@wailsio/runtime` or
   `frontend/bindings/`. It normalizes Wails errors (`error.cause` is the JSON from
-  `MarshalError`) into `BackendError { code, message }`.
+  `MarshalError`) into `BackendError { code, message }`, and wraps `Browser.OpenURL`
+  (`http`, `https`, `mailto` only) and `Window.ToggleFullscreen`.
 - `frontend/src/markdown/` renders Markdown without React (`frontmatter.js`, `paths.js`,
-  `parser.js`, `sanitize.js`, `render.js`, `enhance/code.js`), enforcing `dir="auto"` on
-  text blocks, `dir="ltr"` on code, remote image blocking, strict DOMPurify sanitization,
-  and lazy-loaded Shiki code highlighting. See [markdown-support.md](markdown-support.md).
+  `parser.js`, `sanitize.js`, `metrics.js`, `render.js`, `enhance/code.js`), enforcing
+  `dir="auto"` on text blocks, `dir="ltr"` on code, remote image blocking, strict DOMPurify
+  sanitization, heading/word-count extraction, and lazy-loaded Shiki code highlighting. See
+  [markdown-support.md](markdown-support.md).
 - `frontend/src/themes/` holds all colours and theme definitions (`themes.css`,
   `registry.js`) for all 8 themes. See [theme-system.md](theme-system.md).
 - `frontend/src/state/` holds `appReducer.js`, `settings.js`, and `AppState.jsx`
-  (context + `useReducer` + async document/settings actions).
-- `frontend/src/components/` renders the toolbar (open actions, sidebar/outline toggles,
-  theme selector, settings button), error banner, lazy folder tree, recent files, sanitized
-  Markdown viewer, settings modal, and status bar. Every colour comes from
-  `frontend/src/themes/themes.css`.
+  (context + `useReducer`, navigation history, search state, link confirmation, and async
+  document/settings actions).
+- `frontend/src/hooks/` holds `useSearch.js` (CSS Custom Highlight API with `<mark>`
+  fallback) and `useShortcuts.js` (cross-platform `Ctrl`/`Cmd` shortcuts and `F11`).
+- `frontend/src/components/` renders the toolbar (open actions, Back/Forward, search,
+  sidebar/outline toggles, theme selector, settings button), error banner, lazy folder tree,
+  recent files, sanitized Markdown viewer with floating search bar, interactive outline,
+  external link confirmation modal, settings modal, and status bar (word count, reading
+  time, zoom). Every colour comes from `frontend/src/themes/themes.css`.
 - `build/config.yml` holds the product metadata (`com.prevu.desktop`, version `0.1.0`).
   `wails3 task common:update:build-assets` regenerates the packaging files under `build/`.
 

@@ -5,15 +5,27 @@ It opens files, shows them beautifully and refreshes when they change. It never 
 
 Built with **Go + Wails v3** on the backend and **React + Vite (JavaScript)** on the frontend.
 
-> **Status: Phase 5 — live refresh.**
+> **Status: Phase 6 — search, outline, navigation, links, zoom, and shortcuts.**
 > You can open Markdown files, browse allowed folders, reopen recent files, drop a file on
 > the window, view formatted Markdown with lazy-loaded Shiki code highlighting, switch
-> across 8 built-in themes, customize preferences, and automatically refresh the active
-> document when editors save, replace, rename, or delete it. Search, outline navigation,
-> and diagrams arrive in the next phases (see [PLAN.md](PLAN.md)).
+> across 8 built-in themes, customize preferences, refresh live on file edits, search
+> inside documents, jump via the outline panel, navigate Back/Forward, and follow links
+> safely with keyboard shortcuts. KaTeX math, Mermaid diagrams, callouts, and wikilinks
+> arrive in Phase 7 (see [PLAN.md](PLAN.md)).
 
-## What works in Phase 5
+## What works in Phase 6
 
+- **Search:** `Ctrl/Cmd+F` searches inside the document using the CSS Custom Highlight API
+  with an automatic `<mark>` fallback, match counts, `Enter` / `Shift+Enter` navigation, and
+  `Esc` to close.
+- **Outline & stats:** Live clickable table of contents synced with scroll position, plus
+  word count and estimated reading time in the status bar.
+- **Navigation & safe links:** Toolbar Back/Forward history, relative `.md` link navigation
+  inside allowed folders, and confirmation before opening external `http`/`https`/`mailto`
+  links in your OS browser.
+- **Zoom & keyboard shortcuts:** `Ctrl/Cmd` + `O` (open file), `Shift+O` (open folder),
+  `F` (search), `B` (sidebar), `Shift+T` (cycle theme), `,` (settings), `+` / `-` / `0`
+  (zoom), `F11` (`Ctrl+Cmd+F` on macOS) for fullscreen, and `Esc` to close dialogs/search.
 - **Live refresh (`fsnotify`):** Watches the active document's parent folder (one document
   at a time, ~200 ms debounce) so both in-place saves and atomic replace-style editor saves
   refresh automatically while preserving your scroll position. If the file is deleted or
@@ -88,8 +100,9 @@ wails3 build
 │  ├─ documents/            document service, access check, image handler, watcher, state file, drop handling
 │  └─ settings/             settings service and atomic JSON persistence
 ├─ frontend/                React + Vite frontend
-│  ├─ src/components/       Toolbar, Sidebar, FolderTree, Viewer, Outline, StatusBar, Settings, ...
-│  ├─ src/markdown/         markdown-it + DOMPurify pipeline and lazy Shiki enhancer (no React)
+│  ├─ src/components/       Toolbar, Sidebar, FolderTree, Viewer, Outline, SearchBar, StatusBar, Settings, ...
+│  ├─ src/hooks/            useSearch, useShortcuts
+│  ├─ src/markdown/         markdown-it + DOMPurify pipeline, metrics, and lazy Shiki enhancer (no React)
 │  ├─ src/state/            appReducer, AppState, and settings helpers
 │  ├─ src/themes/           theme tokens and registry (the only place colours live)
 │  ├─ src/styles/           global reset and layout tokens

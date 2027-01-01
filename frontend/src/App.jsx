@@ -1,3 +1,4 @@
+import { useShortcuts } from "./hooks/useShortcuts.js";
 import { AppStateProvider, useAppState } from "./state/AppState";
 import Toolbar from "./components/Toolbar";
 import ErrorBanner from "./components/ErrorBanner";
@@ -6,10 +7,12 @@ import Viewer from "./components/Viewer";
 import Outline from "./components/Outline";
 import StatusBar from "./components/StatusBar";
 import Settings from "./components/Settings";
+import LinkConfirmDialog from "./components/LinkConfirmDialog";
 import styles from "./App.module.css";
 
 function AppShell() {
   const { settings } = useAppState();
+  useShortcuts();
 
   return (
     <div className={styles.app} data-file-drop-target>
@@ -22,6 +25,7 @@ function AppShell() {
       </div>
       <StatusBar />
       <Settings />
+      <LinkConfirmDialog />
     </div>
   );
 }

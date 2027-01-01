@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -73,15 +74,22 @@ func main() {
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:          "Prevu",
-		Width:          1200,
-		Height:         800,
-		MinWidth:       720,
-		MinHeight:      480,
+		Width:          defaultWindowWidth,
+		Height:         defaultWindowHeight,
+		MinWidth:       minWindowWidth,
+		MinHeight:      minWindowHeight,
 		URL:            "/",
 		EnableFileDrop: true,
 	})
 	picker.app = app
 	picker.window = window
+
+	var fitOnce sync.Once
+	window.OnWindowEvent(events.Common.WindowShow, func(_ *application.WindowEvent) {
+		fitOnce.Do(func() {
+			ensureWindowVisible(app, window)
+		})
+	})
 
 	// Drops are handled in Go: the frontend can never allow a path by itself.
 	window.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
@@ -96,6 +104,62 @@ func main() {
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+const (
+	defaultWindowWidth  = 1100
+	defaultWindowHeight = 680
+	minWindowWidth      = 640
+	minWindowHeight     = 420
+)
+
+func ensureWindowVisible(app *application.App, window *application.WebviewWindow) {
+	if window == nil {
+		return
+	}
+	screen, err := window.GetScreen()
+	if (err != nil || screen == nil) && app != nil {
+		screen = app.Screen.GetPrimary()
+	}
+	if screen == nil || screen.WorkArea.Width <= 0 || screen.WorkArea.Height <= 0 {
+		return
+	}
+
+	curW, curH := window.Size()
+	curX, curY := window.Position()
+	w, h, x, y := fitWindowToWorkArea(curW, curH, minWindowWidth, minWindowHeight, screen.WorkArea)
+	if w != curW || h != curH {
+		window.SetSize(w, h)
+	}
+	if curX < screen.WorkArea.X ||
+		curY < screen.WorkArea.Y ||
+		curX+w > screen.WorkArea.X+screen.WorkArea.Width ||
+		curY+h > screen.WorkArea.Y+screen.WorkArea.Height {
+		window.SetPosition(x, y)
+	}
+}
+
+func fitWindowToWorkArea(desiredW, desiredH, minW, minH int, workArea application.Rect) (width, height, x, y int) {
+	width = desiredW
+	height = desiredH
+	if width <= 0 {
+		width = defaultWindowWidth
+	}
+	if height <= 0 {
+		height = defaultWindowHeight
+	}
+	if workArea.Width <= 0 || workArea.Height <= 0 {
+		return width, height, 0, 0
+	}
+
+	effectiveMinW := min(minW, workArea.Width)
+	effectiveMinH := min(minH, workArea.Height)
+	width = max(effectiveMinW, min(width, workArea.Width))
+	height = max(effectiveMinH, min(height, workArea.Height))
+
+	x = max(workArea.X, workArea.X+(workArea.Width-width)/2)
+	y = max(workArea.Y, workArea.Y+(workArea.Height-height)/2)
+	return width, height, x, y
 }
 
 // wailsPicker connects the document service to Wails' native dialogs.
