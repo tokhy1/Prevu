@@ -643,6 +643,11 @@ describe("Themes and settings", () => {
       screen.getByRole("complementary", { name: "Files" }),
     ).toBeInTheDocument();
 
+    expect(dialog).toHaveTextContent("Keyboard Shortcuts");
+    expect(dialog).toHaveTextContent("Open file");
+    expect(dialog).toHaveTextContent("Find in document");
+    expect(dialog).toHaveTextContent("Toggle fullscreen");
+
     fireEvent.keyDown(window, { key: "Escape" });
     expect(
       screen.queryByRole("dialog", { name: "Settings" }),
@@ -925,4 +930,54 @@ describe("Search, outline, navigation, links and shortcuts", () => {
     fireEvent.keyDown(window, { key: "F11" });
     expect(backend.toggleFullscreen).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("Callouts, wikilinks and math error isolation", () => {
+  it("renders callouts, opens wikilinks through ReadDocument, and isolates invalid math", async () => {
+    backend.pickFile.mockResolvedValue("/docs/index.md");
+    backend.readDocument.mockImplementation(async (path) => {
+      if (path === "/docs/index.md") {
+        return makeDocument({
+          path: "/docs/index.md",
+          name: "index.md",
+          content: [
+            "> [!TIP] Helpful tip",
+            "> Use [[Target|Target Page]].",
+            "",
+            "Broken math $\\badcmd{$ and ok text.",
+          ].join("\n"),
+        });
+      }
+      return makeDocument({
+        path: "/docs/Target.md",
+        name: "Target.md",
+        content: "# Target Heading\n\nReached via wikilink.",
+      });
+    });
+
+    render(<App />);
+    await screen.findByText("No recent files");
+    fireEvent.click(screen.getByRole("button", { name: "Open file" }));
+
+    const article = await screen.findByRole("article", { name: "index.md" });
+    const callout = article.querySelector('[data-callout="tip"]');
+    expect(callout).not.toBeNull();
+    expect(callout).toHaveTextContent("Helpful tip");
+    expect(article).toHaveTextContent("and ok text.");
+    await waitFor(() =>
+      expect(article.querySelector('[data-math-error="true"]')).not.toBeNull(),
+    );
+
+    fireEvent.click(within(article).getByRole("link", { name: "Target Page" }));
+    const targetArticle = await screen.findByRole("article", {
+      name: "Target.md",
+    });
+    expect(
+      within(targetArticle).getByRole("heading", {
+        level: 1,
+        name: "Target Heading",
+      }),
+    ).toBeInTheDocument();
+    expect(backend.readDocument).toHaveBeenCalledWith("/docs/Target.md");
+  }, 15000);
 });

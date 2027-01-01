@@ -1,11 +1,32 @@
 import { useEffect } from "react";
 import { useAppState } from "../state/AppState";
 
-function isMacPlatform() {
+export function isMacPlatform() {
   if (typeof navigator === "undefined") {
     return false;
   }
   return /Mac|iPod|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+}
+
+/**
+ * Returns the user-facing shortcut reference list for the current OS.
+ * @returns {readonly { label: string, keys: string[] }[]}
+ */
+export function getShortcutList() {
+  const mod = isMacPlatform() ? "Cmd" : "Ctrl";
+  const fullscreenKeys = isMacPlatform() ? ["Ctrl", "Cmd", "F"] : ["F11"];
+  return [
+    { label: "Open file", keys: [mod, "O"] },
+    { label: "Open folder", keys: [mod, "Shift", "O"] },
+    { label: "Find in document", keys: [mod, "F"] },
+    { label: "Next / previous match", keys: ["Enter / Shift+Enter"] },
+    { label: "Toggle sidebar", keys: [mod, "B"] },
+    { label: "Cycle theme", keys: [mod, "Shift", "T"] },
+    { label: "Open settings", keys: [mod, ","] },
+    { label: "Zoom in / out / reset", keys: [mod, "+ / - / 0"] },
+    { label: "Toggle fullscreen", keys: fullscreenKeys },
+    { label: "Close search or dialog", keys: ["Esc"] },
+  ];
 }
 
 /**

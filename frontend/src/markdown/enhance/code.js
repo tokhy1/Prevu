@@ -187,7 +187,9 @@ export async function enhanceCodeBlocks(container, options = {}) {
   if (!container) {
     return false;
   }
-  const blocks = Array.from(container.querySelectorAll("pre > code"));
+  const blocks = Array.from(
+    container.querySelectorAll('pre:not([data-mermaid="true"]) > code'),
+  );
   if (blocks.length === 0) {
     return false;
   }

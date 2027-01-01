@@ -366,6 +366,99 @@
   color: var(--md-search-active-text);
 }
 
+.markdown :global(.prevu-callout) {
+  border-inline-start-color: var(--md-callout-note);
+  background: var(--md-notice-bg);
+  color: var(--md-text);
+}
+
+.markdown :global(.prevu-callout[data-callout="tip"]) {
+  border-inline-start-color: var(--md-callout-tip);
+}
+
+.markdown :global(.prevu-callout[data-callout="important"]) {
+  border-inline-start-color: var(--md-callout-important);
+}
+
+.markdown :global(.prevu-callout[data-callout="warning"]) {
+  border-inline-start-color: var(--md-callout-warning);
+}
+
+.markdown :global(.prevu-callout[data-callout="caution"]) {
+  border-inline-start-color: var(--md-callout-caution);
+}
+
+.markdown :global(.prevu-callout-title) {
+  margin: 0 0 0.45em;
+  font-weight: 650;
+  color: var(--md-callout-note);
+}
+
+.markdown :global(.prevu-callout[data-callout="tip"] .prevu-callout-title) {
+  color: var(--md-callout-tip);
+}
+
+.markdown :global(.prevu-callout[data-callout="important"] .prevu-callout-title) {
+  color: var(--md-callout-important);
+}
+
+.markdown :global(.prevu-callout[data-callout="warning"] .prevu-callout-title) {
+  color: var(--md-callout-warning);
+}
+
+.markdown :global(.prevu-callout[data-callout="caution"] .prevu-callout-title) {
+  color: var(--md-callout-caution);
+}
+
+.markdown :global(.prevu-math-block) {
+  margin: 0 0 1.15em;
+  padding: 10px 14px;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.markdown :global(.prevu-mermaid) {
+  margin: 0 0 1.2em;
+  padding: 14px;
+  overflow-x: auto;
+  border: 1px solid var(--md-border);
+  border-radius: 8px;
+  background: var(--md-notice-bg);
+  text-align: center;
+}
+
+.markdown :global(.prevu-mermaid svg) {
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown :global(.prevu-enhance-error) {
+  padding: 8px 12px;
+  border: 1px solid var(--app-danger-border);
+  border-radius: 6px;
+  background: var(--app-danger-bg);
+  color: var(--app-danger-text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.markdown :global(span.prevu-enhance-error) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+}
+
+.markdown :global(.prevu-enhance-error-title) {
+  margin: 0;
+  font-weight: 600;
+}
+
+.markdown :global(div.prevu-enhance-error .prevu-enhance-error-source) {
+  margin: 6px 0 0;
+}
+
 .markdown kbd {
   display: inline-block;
   padding: 0.1em 0.42em;

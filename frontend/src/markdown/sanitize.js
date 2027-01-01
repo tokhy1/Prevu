@@ -80,6 +80,10 @@ const ALLOWED_ATTR = [
   "data-link-kind",
   "data-blocked-link",
   "data-blocked-image",
+  "data-callout",
+  "data-math-display",
+  "data-mermaid",
+  "data-wikilink",
   "style",
 ];
 

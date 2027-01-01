@@ -133,6 +133,50 @@
   accent-color: var(--app-focus);
 }
 
+.shortcutList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.shortcutRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.shortcutLabel {
+  color: var(--app-text);
+}
+
+.shortcutKeys {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  flex: none;
+}
+
+.keyPlus {
+  margin: 0 3px;
+  color: var(--app-muted);
+  font-size: 11px;
+}
+
+.kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  border: 1px solid var(--md-kbd-border);
+  border-radius: 4px;
+  background: var(--md-kbd-bg);
+  color: var(--app-text);
+  font-family: var(--app-font-mono);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
 .footer {
   display: flex;
   align-items: center;

@@ -15,7 +15,7 @@ React (WebView)                       Go (Wails services)
   file-changed / file-opened  ◀─events────  Watcher / app
 ```
 
-## Current state (Phase 6)
+## Current state (Phase 7)
 
 - `main.go` creates the Wails application with the embedded `frontend/dist` assets, wires the
   local image middleware (`documents.NewImageHandler`), opens one window titled "Prevu" sized
@@ -47,9 +47,11 @@ React (WebView)                       Go (Wails services)
   `MarshalError`) into `BackendError { code, message }`, and wraps `Browser.OpenURL`
   (`http`, `https`, `mailto` only) and `Window.ToggleFullscreen`.
 - `frontend/src/markdown/` renders Markdown without React (`frontmatter.js`, `paths.js`,
-  `parser.js`, `sanitize.js`, `metrics.js`, `render.js`, `enhance/code.js`), enforcing
-  `dir="auto"` on text blocks, `dir="ltr"` on code, remote image blocking, strict DOMPurify
-  sanitization, heading/word-count extraction, and lazy-loaded Shiki code highlighting. See
+  `parser.js`, `sanitize.js`, `metrics.js`, `render.js`, `enhance/code.js`,
+  `enhance/math.js`, `enhance/mermaid.js`), enforcing `dir="auto"` on text blocks,
+  `dir="ltr"` on code and math/diagrams, remote image blocking, strict DOMPurify
+  sanitization, callouts, wikilinks, heading/word-count extraction, and lazy-loaded Shiki,
+  KaTeX (`trust: false`), and Mermaid (`strict` mode). See
   [markdown-support.md](markdown-support.md).
 - `frontend/src/themes/` holds all colours and theme definitions (`themes.css`,
   `registry.js`) for all 8 themes. See [theme-system.md](theme-system.md).
