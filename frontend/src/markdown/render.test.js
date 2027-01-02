@@ -202,10 +202,10 @@ describe("renderMarkdown", () => {
       "user-content-features",
       "user-content-features-1",
     ]);
-    expect(headings[0]).toHaveAttribute("dir", "auto");
+    expect(headings[0]).toHaveAttribute("dir", "rtl");
 
     const paragraph = body.querySelector("p");
-    expect(paragraph).toHaveAttribute("dir", "auto");
+    expect(paragraph).toHaveAttribute("dir", "rtl");
     expect(paragraph.querySelector("code")).toHaveAttribute("dir", "ltr");
 
     const pre = body.querySelector("pre");
@@ -349,5 +349,33 @@ describe("renderMarkdown", () => {
     expect(wiki).toHaveAttribute("href", "Guide.md");
     expect(wiki).toHaveAttribute("data-link-kind", "local");
     expect(wiki).toHaveTextContent("The Guide");
+  });
+
+  it("keeps RTL direction for mixed Arabic/English sentences including fixtures/مرحبا.md patterns", () => {
+    const source = [
+      "React هو إطار عمل لبناء واجهات المستخدم الحديثة بسهولة وسرعة.",
+      "",
+      "Prevu displays Arabic word مرحبا inside an English paragraph.",
+      "",
+      "- افتح ملف Markdown باستخدام **Open file**.",
+      "- افتح مجلداً باستخدام **Open folder** وتصفّح ملفات Markdown داخله.",
+      "- API توفر واجهة برمجة التطبيقات البسيطة",
+      "- CLI يتيح تشغيل الأداة من الطرفية",
+    ].join("\n");
+
+    const result = renderMarkdown(source, { docFolder: "/docs" });
+    const body = parseHtml(result.html);
+    const paragraphs = body.querySelectorAll("p");
+
+    expect(paragraphs[0]).toHaveAttribute("dir", "rtl");
+    expect(paragraphs[1]).toHaveAttribute("dir", "ltr");
+
+    const list = body.querySelector("ul");
+    expect(list).toHaveAttribute("dir", "rtl");
+    const items = body.querySelectorAll("li");
+    expect(items[0]).toHaveAttribute("dir", "rtl");
+    expect(items[1]).toHaveAttribute("dir", "rtl");
+    expect(items[2]).toHaveAttribute("dir", "rtl");
+    expect(items[3]).toHaveAttribute("dir", "rtl");
   });
 });

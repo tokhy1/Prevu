@@ -203,7 +203,10 @@
   margin: 0 0 1em;
   padding: 0.45em 1em;
   border-inline-start: 4px solid var(--md-blockquote-border);
-  border-radius: 0 6px 6px 0;
+  border-start-start-radius: 0;
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
+  border-end-start-radius: 0;
   background: var(--md-blockquote-bg);
   color: var(--md-muted);
 }

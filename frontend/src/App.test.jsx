@@ -55,6 +55,7 @@ let changeHandler;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   dropHandler = null;
   changeHandler = null;
   backend.pickFile.mockResolvedValue("");
@@ -314,7 +315,7 @@ describe("Opening files", () => {
     expect(backend.readDocument).toHaveBeenCalledWith("/notes/مرحبا.md");
     expect(
       within(article).getByRole("heading", { level: 1, name: "مرحبا بالعالم" }),
-    ).toHaveAttribute("dir", "auto");
+    ).toHaveAttribute("dir", "rtl");
     expect(article).toHaveTextContent("Arabic Demo");
     expect(article).toHaveTextContent("نص عربي 😀");
     expect(article).not.toHaveTextContent("alert('x')");
@@ -595,18 +596,61 @@ describe("Dropped files", () => {
 });
 
 describe("Themes and settings", () => {
-  it("switches themes immediately from the toolbar and persists via Go", async () => {
+  it("opens Theme Studio from the toolbar, previews live, applies and persists via Go and localStorage", async () => {
     render(<App />);
     await screen.findByText("No recent files");
 
-    const themeSelect = screen.getByRole("combobox", { name: "Theme" });
-    fireEvent.change(themeSelect, { target: { value: "nord" } });
+    fireEvent.click(screen.getByRole("button", { name: "Open Theme Studio" }));
+    const studio = await screen.findByRole("dialog", { name: "Theme Studio" });
 
-    expect(document.documentElement.getAttribute("data-theme")).toBe("nord");
+    fireEvent.click(
+      within(studio).getByRole("tab", { name: /Colorful & Aesthetic/ }),
+    );
+    expect(within(studio).getByText("Synthwave")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(studio).queryByText("Acid Green")).not.toBeInTheDocument(),
+    );
+
+    const searchInput = within(studio).getByRole("searchbox", {
+      name: "Search themes",
+    });
+    fireEvent.change(searchInput, { target: { value: "synth" } });
+    expect(within(studio).getByText("Synthwave")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(studio).getAllByRole("article")).toHaveLength(1),
+    );
+
+    fireEvent.click(
+      within(studio).getByRole("button", { name: "Live Preview" }),
+    );
+    expect(document.documentElement.getAttribute("data-theme")).toBe(
+      "synthwave",
+    );
+
+    fireEvent.click(
+      within(studio).getByRole("button", {
+        name: "Add Synthwave to favorites",
+      }),
+    );
+    expect(JSON.parse(localStorage.getItem("prevu.favoriteThemes"))).toEqual([
+      "synthwave",
+    ]);
+
+    fireEvent.click(
+      within(studio).getAllByRole("button", { name: "Apply Theme" })[0],
+    );
     await waitFor(() =>
       expect(backend.saveSettings).toHaveBeenCalledWith(
-        expect.objectContaining({ theme: "nord" }),
+        expect.objectContaining({ theme: "synthwave" }),
       ),
+    );
+    expect(localStorage.getItem("prevu.theme")).toBe("synthwave");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Theme Studio" }),
+      ).not.toBeInTheDocument(),
     );
   });
 
@@ -638,7 +682,9 @@ describe("Themes and settings", () => {
       within(dialog).getByRole("button", { name: "Reset to defaults" }),
     );
     await waitFor(() => expect(backend.resetSettings).toHaveBeenCalledTimes(1));
-    expect(document.documentElement.getAttribute("data-theme")).toBe("system");
+    expect(document.documentElement.getAttribute("data-theme")).toBe(
+      "linear-dark",
+    );
     expect(
       screen.getByRole("complementary", { name: "Files" }),
     ).toBeInTheDocument();
@@ -907,7 +953,7 @@ describe("Search, outline, navigation, links and shortcuts", () => {
 
     fireEvent.keyDown(window, { key: "T", ctrlKey: true, shiftKey: true });
     expect(document.documentElement.getAttribute("data-theme")).toBe(
-      "github-light",
+      "vercel-mono",
     );
 
     fireEvent.keyDown(window, { key: "=", ctrlKey: true });

@@ -7,6 +7,7 @@ import Viewer from "./components/Viewer";
 import Outline from "./components/Outline";
 import StatusBar from "./components/StatusBar";
 import Settings from "./components/Settings";
+import ThemeStudio from "./components/ThemeStudio";
 import LinkConfirmDialog from "./components/LinkConfirmDialog";
 import styles from "./App.module.css";
 
@@ -25,6 +26,7 @@ function AppShell() {
       </div>
       <StatusBar />
       <Settings />
+      <ThemeStudio />
       <LinkConfirmDialog />
     </div>
   );

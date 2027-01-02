@@ -10,7 +10,6 @@ import {
   Settings as SettingsIcon,
 } from "lucide-react";
 import { useAppState } from "../state/AppState";
-import { THEMES } from "../themes/registry.js";
 import styles from "./Toolbar.module.css";
 
 /**
@@ -27,9 +26,11 @@ function Toolbar() {
     goForward,
     settings,
     settingsOpen,
+    themeStudioOpen,
     searchOpen,
     updateSettings,
     toggleSettings,
+    toggleThemeStudio,
     toggleSearch,
   } = useAppState();
 
@@ -106,23 +107,19 @@ function Toolbar() {
           <Search size={15} aria-hidden="true" />
         </button>
 
-        <label className={styles.themePicker} title="Theme">
-          <Palette size={14} aria-hidden="true" className={styles.themeIcon} />
-          <select
-            aria-label="Theme"
-            className={styles.themeSelect}
-            value={settings.theme}
-            onChange={(event) => {
-              updateSettings({ theme: event.target.value });
-            }}
-          >
-            {THEMES.map((theme) => (
-              <option key={theme.id} value={theme.id}>
-                {theme.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <button
+          type="button"
+          className={styles.button}
+          aria-label="Open Theme Studio"
+          aria-expanded={themeStudioOpen}
+          title="Open Theme Studio"
+          onClick={() => {
+            toggleThemeStudio(true);
+          }}
+        >
+          <Palette size={14} aria-hidden="true" />
+          Themes
+        </button>
 
         <button
           type="button"

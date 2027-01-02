@@ -20,6 +20,7 @@ function Settings() {
     updateSettings,
     resetSettings,
     toggleSettings,
+    toggleThemeStudio,
   } = useAppState();
 
   useEffect(() => {
@@ -93,6 +94,20 @@ function Settings() {
                 ))}
               </select>
             </label>
+
+            <div className={styles.row}>
+              <span className={styles.label}>Theme Studio</span>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => {
+                  toggleSettings(false);
+                  toggleThemeStudio(true);
+                }}
+              >
+                Browse 12 Themes
+              </button>
+            </div>
 
             <label className={styles.row}>
               <span className={styles.label}>Code theme</span>

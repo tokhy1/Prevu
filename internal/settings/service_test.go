@@ -47,7 +47,7 @@ func TestSaveLoadAndResetRoundTrip(t *testing.T) {
 	}
 
 	custom := DefaultSettings()
-	custom.Theme = "nord"
+	custom.Theme = "synthwave"
 	custom.Font = "serif"
 	custom.FontSize = 18
 	custom.LineHeight = 1.9
@@ -134,7 +134,7 @@ func TestNormalizeAndCorruptFileFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveSettings outOfRange: %v", err)
 	}
-	if saved.Theme != "system" ||
+	if saved.Theme != "linear-dark" ||
 		saved.Font != "sans" ||
 		saved.FontSize != 24 ||
 		saved.LineHeight != 2.2 ||
@@ -148,14 +148,14 @@ func TestNormalizeAndCorruptFileFallback(t *testing.T) {
 func TestPartialJSONPreservesBoolDefaults(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "settings.json")
-	if err := os.WriteFile(path, []byte(`{"theme":"sepia"}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"theme":"forest"}`), 0o600); err != nil {
 		t.Fatalf("write partial file: %v", err)
 	}
 
 	svc := NewService(path)
 	got := svc.GetSettings()
-	if got.Theme != "sepia" {
-		t.Fatalf("Theme = %q, want sepia", got.Theme)
+	if got.Theme != "forest" {
+		t.Fatalf("Theme = %q, want forest", got.Theme)
 	}
 	if !got.SidebarOpen || !got.OutlineOpen || !got.AutoRefresh || !got.RestoreScroll {
 		t.Fatalf("missing boolean defaults flipped: %+v", got)

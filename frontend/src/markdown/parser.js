@@ -25,12 +25,111 @@ const CALLOUT_RE = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]+([^\n]*))
 const RTL_TEXT_BLOCKS = new Set([
   "paragraph_open",
   "heading_open",
+  "bullet_list_open",
+  "ordered_list_open",
   "list_item_open",
   "blockquote_open",
   "table_open",
   "th_open",
   "td_open",
 ]);
+
+const RTL_CHAR_RE = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const LTR_CHAR_RE = /[A-Za-z\u00C0-\u024F\u0370-\u052F]/;
+const WORD_SPLIT_RE = /[\s\u00A0,.;:!?\u060C\u061B\u061F()[\]{}"'«»“”‘’/\\|—–-]+/;
+
+/**
+ * Determines natural text direction for mixed Arabic/English blocks:
+ * - No RTL characters -> "auto"
+ * - First strong character is RTL -> "rtl" (even if later English product
+ *   names like "Markdown" or "Open file" have more total letters)
+ * - Starts with LTR but contains RTL -> compare RTL vs LTR word counts so
+ *   "Prevu معاين سريع..." and "React هو إطار عمل..." stay RTL while
+ *   "Prevu displays Arabic word مرحبا inside English." stays LTR.
+ */
+function detectDirection(text) {
+  if (!text) {
+    return "auto";
+  }
+
+  let hasRtl = false;
+  let firstStrong = "";
+  for (const ch of text) {
+    if (RTL_CHAR_RE.test(ch)) {
+      hasRtl = true;
+      if (!firstStrong) {
+        firstStrong = "rtl";
+      }
+    } else if (LTR_CHAR_RE.test(ch) && !firstStrong) {
+      firstStrong = "ltr";
+    }
+  }
+
+  if (!hasRtl) {
+    return "auto";
+  }
+  if (firstStrong === "rtl") {
+    return "rtl";
+  }
+
+  let rtlWords = 0;
+  let ltrWords = 0;
+  for (const word of text.split(WORD_SPLIT_RE)) {
+    if (!word) {
+      continue;
+    }
+    if (RTL_CHAR_RE.test(word)) {
+      rtlWords += 1;
+    } else if (LTR_CHAR_RE.test(word)) {
+      ltrWords += 1;
+    }
+  }
+
+  return rtlWords >= ltrWords ? "rtl" : "ltr";
+}
+
+function extractNaturalText(token) {
+  if (!token) {
+    return "";
+  }
+  if (!Array.isArray(token.children)) {
+    return token.content ?? "";
+  }
+  return token.children
+    .filter((child) => child.type === "text")
+    .map((child) => child.content)
+    .join(" ");
+}
+
+function findBlockDirection(tokens, startIndex) {
+  const openToken = tokens[startIndex];
+  if (openToken.type === "heading_open" || openToken.type === "paragraph_open" || openToken.type === "th_open" || openToken.type === "td_open") {
+    const inline = tokens[startIndex + 1];
+    if (inline && inline.type === "inline") {
+      return detectDirection(extractNaturalText(inline));
+    }
+    return "auto";
+  }
+
+  // For container blocks (lists, items, blockquotes, tables), tally text inside.
+  const closeType = openToken.type.replace(/_open$/, "_close");
+  let depth = 0;
+  const parts = [];
+  for (let j = startIndex; j < tokens.length; j++) {
+    const tok = tokens[j];
+    if (tok.type === openToken.type) {
+      depth += 1;
+    } else if (tok.type === closeType) {
+      depth -= 1;
+      if (depth === 0) {
+        break;
+      }
+    } else if (tok.type === "inline") {
+      parts.push(extractNaturalText(tok));
+    }
+  }
+  return detectDirection(parts.join(" "));
+}
 
 function escapeHtml(text) {
   return String(text ?? "")
@@ -358,7 +457,7 @@ function createMarkdownParser() {
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
       if (RTL_TEXT_BLOCKS.has(token.type) && token.attrIndex("dir") < 0) {
-        token.attrPush(["dir", "auto"]);
+        token.attrPush(["dir", findBlockDirection(tokens, i)]);
       }
 
       if (token.type === "heading_open") {

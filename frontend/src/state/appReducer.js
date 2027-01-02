@@ -1,4 +1,10 @@
-import { DEFAULT_SETTINGS, normalizeSettings } from "./settings.js";
+import {
+  DEFAULT_SETTINGS,
+  loadFavoriteThemes,
+  loadThemeFromStorage,
+  normalizeSettings,
+} from "./settings.js";
+import { resolveThemeVariant } from "../themes/registry.js";
 
 /**
  * Pure state helpers and reducer for the application.
@@ -227,6 +233,8 @@ export function folderDisplayName(path) {
  * @returns {AppState}
  */
 export function createInitialState() {
+  const stored = loadThemeFromStorage();
+  const initialTheme = stored.theme ?? DEFAULT_SETTINGS.theme;
   return {
     document: null,
     fileStatus: null,
@@ -246,7 +254,11 @@ export function createInitialState() {
     pendingExternalUrl: null,
     activeHeadingId: "",
     scrollRequest: null,
-    settings: { ...DEFAULT_SETTINGS },
+    settings: { ...DEFAULT_SETTINGS, theme: initialTheme },
+    themeVariant: resolveThemeVariant(initialTheme, stored.variant ?? undefined),
+    favoriteThemes: loadFavoriteThemes(),
+    themeStudioOpen: false,
+    previewTheme: null,
     settingsLoaded: false,
     settingsOpen: false,
   };
@@ -450,6 +462,47 @@ export function appReducer(state, action) {
         ...state,
         settingsOpen:
           typeof action.open === "boolean" ? action.open : !state.settingsOpen,
+      };
+
+    case "themeStudio/toggled": {
+      const open =
+        typeof action.open === "boolean"
+          ? action.open
+          : !state.themeStudioOpen;
+      return {
+        ...state,
+        themeStudioOpen: open,
+        previewTheme: open ? state.previewTheme : null,
+      };
+    }
+
+    case "theme/variantChanged":
+      return {
+        ...state,
+        themeVariant: resolveThemeVariant(
+          action.theme ?? state.settings.theme,
+          action.variant,
+        ),
+      };
+
+    case "theme/previewChanged":
+      return {
+        ...state,
+        previewTheme: action.preview
+          ? {
+              theme: action.preview.theme,
+              variant: resolveThemeVariant(
+                action.preview.theme,
+                action.preview.variant,
+              ),
+            }
+          : null,
+      };
+
+    case "theme/favoritesChanged":
+      return {
+        ...state,
+        favoriteThemes: Array.isArray(action.favorites) ? action.favorites : [],
       };
 
     case "search/toggled": {

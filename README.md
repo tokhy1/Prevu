@@ -41,9 +41,12 @@ Built with **Go + Wails v3** on the backend and **React + Vite (JavaScript)** on
   refresh automatically while preserving your scroll position. If the file is deleted or
   renamed away, Prevu keeps the last loaded content visible and shows a `"File removed"`
   notice until the file returns.
-- **8 Themes & instant switching:** `System`, `GitHub Light`, `GitHub Dark`, `Nord`,
-  `Dracula`, `Tokyo Night`, `Solarized Light`, and `Sepia`, switched from the toolbar or
-  Settings dialog via CSS variables in `frontend/src/themes/themes.css`.
+- **Theme Studio (12 curated themes):** `All Themes`, `Favorites`, and 4 categories
+  (`GEN Z & CREATIVE`: Acid Green, Cyberpunk, Y2K Chrome; `MODERN & MINIMAL`: Linear Dark,
+  Vercel Mono, Soft Luxury; `FUTURISTIC & AI`: AI Future, Aurora, Glassmorphism;
+  `COLORFUL & AESTHETIC`: Pastel Dream, Synthwave, Forest) with search, color previews,
+  light/dark variants, live preview, Framer Motion transitions, and persistence in both
+  `localStorage` and `Prevu/settings.json`.
 - **Settings persistence:** Font (`sans`, `serif`, `mono`), font size, line height, document
   width, code theme, code line numbers, code line wrap, sidebar/outline visibility, auto
   refresh, restore scroll, open last file on startup, zoom, and **Reset to defaults** — saved
