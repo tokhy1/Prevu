@@ -130,11 +130,20 @@ Watch the **parent folder**, because many editors save by replacing the file. Fi
 - **Outline & stats:** Extracts headings (`h1`–`h6`) with scroll-synced active heading highlighting, plus word count and reading time in the status bar.
 - **Navigation:** Back/Forward document history in the toolbar, relative `.md`/`.markdown` links and `[[wikilinks]]` routed through Go's `ReadDocument` allow-list check.
 
-### Themes & settings
+### Themes, Theme Studio & settings
 
-One theme is one block of CSS variables in `frontend/src/themes/themes.css`: `--app-*` for the interface, `--md-*` for the document (including callouts and search highlights). Themes: `System`, `GitHub Light`, `GitHub Dark`, `Nord`, `Dracula`, `Tokyo Night`, `Solarized Light`, `Sepia`.
+One theme is one block of CSS variables in `frontend/src/themes/themes.css`: `--app-*` for the interface, `--md-*` for the document (including callouts and search highlights), and `--studio-*` for the Theme Studio.
 
-Settings (`Prevu/settings.json`): `theme`, `font`, `fontSize`, `lineHeight`, `docWidth`, `codeTheme`, `lineNumbers`, `lineWrap`, `sidebarOpen`, `outlineOpen`, `autoRefresh`, `restoreScroll`, `openLastFile`, `zoom`. Includes **Reset to defaults** and an in-app **Keyboard Shortcuts** reference section.
+**Theme Studio** (`ThemeStudio.jsx`, animated with `framer-motion`, zero CDN assets) provides **12 themes across 4 categories** (`All Themes`, `Favorites`, search, color swatch previews, light/dark variant toggles, **Live Preview** with revert on `Esc`, and **Apply Theme**):
+
+- **GEN Z & CREATIVE:** `Acid Green`, `Cyberpunk`, `Y2K Chrome`
+- **MODERN & MINIMAL:** `Linear Dark` *(default)*, `Vercel Mono`, `Soft Luxury`
+- **FUTURISTIC & AI:** `AI Future`, `Aurora`, `Glassmorphism`
+- **COLORFUL & AESTHETIC:** `Pastel Dream`, `Synthwave`, `Forest`
+
+Selected theme and variant persist in `localStorage` (`prevu.theme`, `prevu.themeVariant`) and sync with `Prevu/settings.json` via Go. Favorites persist in `localStorage` (`prevu.favoriteThemes`). Shiki code highlighting and Mermaid diagrams follow the active/previewed light or dark variant.
+
+Settings (`Prevu/settings.json`): `theme`, `font`, `fontSize`, `lineHeight`, `docWidth`, `codeTheme`, `lineNumbers`, `lineWrap`, `sidebarOpen`, `outlineOpen`, `autoRefresh`, `restoreScroll`, `openLastFile`, `zoom`. Includes **Reset to defaults**, a shortcut to open **Theme Studio**, and an in-app **Keyboard Shortcuts** reference section.
 
 ## 5. Folder structure
 
@@ -149,7 +158,7 @@ prevu/
 ├─ frontend/
 │  ├─ src/
 │  │  ├─ components/     Toolbar, Sidebar, FolderTree, Viewer, Outline, SearchBar,
-│  │  │                  StatusBar, Settings, ErrorBanner, LinkConfirmDialog
+│  │  │                  StatusBar, Settings, ThemeStudio, ErrorBanner, LinkConfirmDialog
 │  │  ├─ markdown/       frontmatter.js, paths.js, parser.js, sanitize.js, metrics.js, render.js
 │  │  │  └─ enhance/     code.js (Shiki), math.js (KaTeX), mermaid.js (Mermaid)
 │  │  ├─ themes/         registry.js, themes.css
@@ -194,9 +203,10 @@ Each phase needs your approval before it starts.
 | 5 | Live refresh | **Done** (`#5`) | `fsnotify` parent-folder watch (~200 ms debounce), replace-save support, scroll restore, `"File removed"` state |
 | 6 | Search, outline, back/forward, links, zoom, shortcuts | **Done** (`#6`) | Highlight API + `<mark>` search, outline sync, Back/Forward, link confirmation, stats, shortcuts, **work-area window bounds fix** |
 | 7 | KaTeX, Mermaid, callouts, wikilinks & shortcut help | **Done** (PR #7) | Lazy KaTeX (`trust: false`) & Mermaid (`strict`), callouts, `[[wikilinks]]`, isolated error boxes, **Shortcuts reference in Settings** |
+| 7+ | App icon, mixed RTL fix & Theme Studio add-ons | **Done** (PR #8) | New Prevu app icon (Win/macOS/Linux, removed old `Assets.car`), smart mixed RTL direction detection (`ul`/`ol` + word-count rule), **Theme Studio** (12 themes / 4 categories, `framer-motion`, Favorites, Live Preview, light/dark variant sync for Shiki & Mermaid) |
 | 8 | Tests, speed, file associations, packaging, release | **Next** | Large-file / edge fixtures, speed benchmarks in `docs/performance.md`, `.md`/`.markdown` OS file associations, `wails3 package` + `v0.1.0` draft release |
 
-For Arabic, block elements use `dir="auto"` while inline/fenced code, math, and diagrams remain `dir="ltr"`.
+For Arabic, text blocks detect dominant direction (first strong RTL character is always `dir="rtl"`, and English-leading mixed blocks compare RTL vs LTR word counts) while inline/fenced code, math, and diagrams remain `dir="ltr"`.
 
 Shortcuts (`Ctrl` on Windows/Linux, `Cmd` on macOS): Open file `O`, Open folder `Shift+O`, Search `F` (`Enter`/`Shift+Enter` next/prev), Sidebar `B`, Cycle theme `Shift+T`, Settings `,`, Zoom `+ - 0`, Fullscreen `F11` (`Ctrl+Cmd+F` on macOS), Close search/dialog `Esc`. (All listed inside **Settings → Keyboard Shortcuts**.)
 
