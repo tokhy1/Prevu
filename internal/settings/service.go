@@ -12,14 +12,18 @@ import (
 const settingsVersion = 1
 
 var validThemes = map[string]struct{}{
-	"system":          {},
-	"github-light":    {},
-	"github-dark":     {},
-	"nord":            {},
-	"dracula":         {},
-	"tokyo-night":     {},
-	"solarized-light": {},
-	"sepia":           {},
+	"acid-green":    {},
+	"cyberpunk":     {},
+	"y2k-chrome":    {},
+	"linear-dark":   {},
+	"vercel-mono":   {},
+	"soft-luxury":   {},
+	"ai-future":     {},
+	"aurora":        {},
+	"glassmorphism": {},
+	"pastel-dream":  {},
+	"synthwave":     {},
+	"forest":        {},
 }
 
 var validFonts = map[string]struct{}{
@@ -68,7 +72,7 @@ type Settings struct {
 func DefaultSettings() Settings {
 	return Settings{
 		Version:       settingsVersion,
-		Theme:         "system",
+		Theme:         "linear-dark",
 		Font:          "sans",
 		FontSize:      15,
 		LineHeight:    1.7,

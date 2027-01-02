@@ -9,7 +9,7 @@ import {
 } from "react";
 import { renderMarkdown } from "../markdown/render.js";
 import * as backend from "../services/backend.js";
-import { THEMES } from "../themes/registry.js";
+import { resolveThemeVariant, THEMES } from "../themes/registry.js";
 import {
   appReducer,
   createInitialState,
@@ -17,7 +17,13 @@ import {
   pathKey,
   toErrorInfo,
 } from "./appReducer.js";
-import { applySettingsToDocument, normalizeSettings } from "./settings.js";
+import {
+  applySettingsToDocument,
+  loadThemeFromStorage,
+  normalizeSettings,
+  saveFavoriteThemes,
+  saveThemeToStorage,
+} from "./settings.js";
 
 const AppStateContext = createContext(null);
 
@@ -149,6 +155,16 @@ export function AppStateProvider({ children }) {
     settingsRef.current = next;
     dispatch({ type: "settings/updated", patch: next });
 
+    if (typeof patch.theme === "string") {
+      const nextVariant = resolveThemeVariant(next.theme, patch.variant);
+      dispatch({
+        type: "theme/variantChanged",
+        theme: next.theme,
+        variant: nextVariant,
+      });
+      saveThemeToStorage(next.theme, nextVariant);
+    }
+
     const requestId = ++saveRequestRef.current;
     try {
       const saved = await backend.saveSettings(next);
@@ -167,7 +183,14 @@ export function AppStateProvider({ children }) {
       const defaults = await backend.resetSettings();
       if (requestId === saveRequestRef.current) {
         settingsRef.current = defaults;
+        const defaultVariant = resolveThemeVariant(defaults.theme);
         dispatch({ type: "settings/synced", settings: defaults });
+        dispatch({
+          type: "theme/variantChanged",
+          theme: defaults.theme,
+          variant: defaultVariant,
+        });
+        saveThemeToStorage(defaults.theme, defaultVariant);
       }
     } catch (error) {
       dispatch({ type: "error/set", error: toErrorInfo(error) });
@@ -177,6 +200,41 @@ export function AppStateProvider({ children }) {
   const toggleSettings = useCallback((open) => {
     dispatch({ type: "settings/toggled", open });
   }, []);
+
+  const toggleThemeStudio = useCallback((open) => {
+    dispatch({ type: "themeStudio/toggled", open });
+  }, []);
+
+  const setPreviewTheme = useCallback((preview) => {
+    dispatch({ type: "theme/previewChanged", preview });
+  }, []);
+
+  const applyTheme = useCallback(
+    async (themeId, variant) => {
+      const resolvedVariant = resolveThemeVariant(themeId, variant);
+      dispatch({ type: "theme/previewChanged", preview: null });
+      dispatch({
+        type: "theme/variantChanged",
+        theme: themeId,
+        variant: resolvedVariant,
+      });
+      saveThemeToStorage(themeId, resolvedVariant);
+      await updateSettings({ theme: themeId, variant: resolvedVariant });
+    },
+    [updateSettings],
+  );
+
+  const toggleFavoriteTheme = useCallback(
+    (themeId) => {
+      const current = state.favoriteThemes;
+      const next = current.includes(themeId)
+        ? current.filter((id) => id !== themeId)
+        : [...current, themeId];
+      saveFavoriteThemes(next);
+      dispatch({ type: "theme/favoritesChanged", favorites: next });
+    },
+    [state.favoriteThemes],
+  );
 
   const toggleSearch = useCallback((open) => {
     dispatch({ type: "search/toggled", open });
@@ -289,10 +347,23 @@ export function AppStateProvider({ children }) {
     refreshRecents();
     let cancelled = false;
     (async () => {
+      const stored = loadThemeFromStorage();
       try {
         const loaded = await backend.getSettings();
         if (!cancelled) {
-          dispatch({ type: "settings/loaded", settings: loaded });
+          const merged =
+            stored.theme ? { ...loaded, theme: stored.theme } : loaded;
+          dispatch({ type: "settings/loaded", settings: merged });
+          const activeTheme = merged?.theme ?? settingsRef.current.theme;
+          const activeVariant = resolveThemeVariant(
+            activeTheme,
+            stored.variant ?? undefined,
+          );
+          dispatch({
+            type: "theme/variantChanged",
+            theme: activeTheme,
+            variant: activeVariant,
+          });
         }
       } catch (error) {
         if (!cancelled) {
@@ -334,8 +405,12 @@ export function AppStateProvider({ children }) {
   // Keep refs in sync and apply theme/typography CSS variables when settings change.
   useEffect(() => {
     settingsRef.current = state.settings;
-    applySettingsToDocument(state.settings);
-  }, [state.settings]);
+    const override = state.previewTheme ?? {
+      theme: state.settings.theme,
+      variant: state.themeVariant,
+    };
+    applySettingsToDocument(state.settings, undefined, override);
+  }, [state.settings, state.themeVariant, state.previewTheme]);
 
   useEffect(() => {
     currentDocPathRef.current = state.document?.path ?? "";
@@ -443,6 +518,10 @@ export function AppStateProvider({ children }) {
     updateSettings,
     resetSettings,
     toggleSettings,
+    toggleThemeStudio,
+    setPreviewTheme,
+    applyTheme,
+    toggleFavoriteTheme,
     toggleSearch,
     setSearchQuery,
     goBack,

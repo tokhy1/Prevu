@@ -12,11 +12,13 @@ import * as documents$0 from "../../../../../prevu/internal/documents/models.js"
 
 function configure() {
     Object.freeze(Object.assign($Create.Events, {
-        "file-opened": $$createType0,
+        "file-changed": $$createType0,
+        "file-opened": $$createType1,
     }));
 }
 
 // Private type creation functions
-const $$createType0 = documents$0.FileOpened.createFrom;
+const $$createType0 = documents$0.FileChanged.createFrom;
+const $$createType1 = documents$0.FileOpened.createFrom;
 
 configure();

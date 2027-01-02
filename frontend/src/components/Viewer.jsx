@@ -12,7 +12,7 @@ import { enhanceMermaidBlocks } from "../markdown/enhance/mermaid.js";
 import { resolveLocalDocumentPath } from "../markdown/paths.js";
 import { isSamePath, pathKey } from "../state/appReducer.js";
 import { useAppState } from "../state/AppState";
-import { getTheme, resolveShikiTheme } from "../themes/registry.js";
+import { resolveShikiTheme, resolveThemeVariant } from "../themes/registry.js";
 import SearchBar from "./SearchBar";
 import styles from "./Viewer.module.css";
 
@@ -75,6 +75,8 @@ function Viewer() {
     rendered,
     fileStatus,
     settings,
+    themeVariant,
+    previewTheme,
     searchOpen,
     searchQuery,
     scrollRequest,
@@ -91,15 +93,18 @@ function Viewer() {
   const [enhancedVersion, setEnhancedVersion] = useState(0);
   const prefersDark = usePrefersDark();
 
+  const effectiveTheme = previewTheme?.theme ?? settings.theme;
+  const effectiveVariant = resolveThemeVariant(
+    effectiveTheme,
+    previewTheme?.variant ?? themeVariant,
+  );
   const shikiTheme = resolveShikiTheme(
-    settings.theme,
+    effectiveTheme,
     settings.codeTheme,
     prefersDark,
+    effectiveVariant,
   );
-  const themeDef = getTheme(settings.theme);
-  const isDarkAppearance =
-    themeDef.appearance === "dark" ||
-    (themeDef.appearance === "system" && prefersDark);
+  const isDarkAppearance = effectiveVariant === "dark";
 
   const searchRefreshToken = `${document?.path ?? ""}::${rendered?.html?.length ?? 0}::${enhancedVersion}`;
   const {

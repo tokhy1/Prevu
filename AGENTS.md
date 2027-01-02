@@ -66,3 +66,4 @@ If a check cannot run, say so. Never claim it passed.
 ## Tests and docs
 - New behavior needs a test. A bug fix needs a test that failed before.
 - Keep `README.md` and `docs/` up to date.
+- Whenever you add features, add-ons, or changes not already listed in `PLAN.md`, update `PLAN.md` to match.

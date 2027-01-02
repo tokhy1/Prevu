@@ -71,9 +71,9 @@ export class Document {
         if (!("modified" in $$source)) {
             /**
              * @member
-             * @type {string}
+             * @type {Date}
              */
-            this["modified"] = "0001-01-01T00:00:00.000Z";
+            this["modified"] = new Date("0001-01-01T00:00:00.000Z");
         }
         if (!("size" in $$source)) {
             /**
@@ -92,7 +92,11 @@ export class Document {
      * @returns {Document}
      */
     static createFrom($$source = {}) {
+        const $$createField5_0 = $Create.DateFromTime;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("modified" in $$parsedSource) {
+            $$parsedSource["modified"] = $$createField5_0($$parsedSource["modified"]);
+        }
         return new Document(/** @type {Partial<Document>} */($$parsedSource));
     }
 }

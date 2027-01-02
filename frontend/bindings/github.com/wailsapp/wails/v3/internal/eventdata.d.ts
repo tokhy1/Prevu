@@ -12,6 +12,7 @@ import type * as documents$0 from "../../../../../prevu/internal/documents/model
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "file-changed": documents$0.FileChanged;
             "file-opened": documents$0.FileOpened;
         }
     }

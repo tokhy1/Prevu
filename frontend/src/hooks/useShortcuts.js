@@ -45,6 +45,7 @@ export function useShortcuts() {
   const {
     settings,
     settingsOpen,
+    themeStudioOpen,
     searchOpen,
     pendingExternalUrl,
     pickFile,
@@ -52,6 +53,7 @@ export function useShortcuts() {
     toggleSearch,
     updateSettings,
     toggleSettings,
+    toggleThemeStudio,
     cancelExternalLink,
     zoomIn,
     zoomOut,
@@ -69,6 +71,11 @@ export function useShortcuts() {
         if (pendingExternalUrl) {
           event.preventDefault();
           cancelExternalLink();
+          return;
+        }
+        if (themeStudioOpen) {
+          event.preventDefault();
+          toggleThemeStudio(false);
           return;
         }
         if (settingsOpen) {
@@ -145,6 +152,7 @@ export function useShortcuts() {
   }, [
     settings.sidebarOpen,
     settingsOpen,
+    themeStudioOpen,
     searchOpen,
     pendingExternalUrl,
     pickFile,
@@ -152,6 +160,7 @@ export function useShortcuts() {
     toggleSearch,
     updateSettings,
     toggleSettings,
+    toggleThemeStudio,
     cancelExternalLink,
     zoomIn,
     zoomOut,
